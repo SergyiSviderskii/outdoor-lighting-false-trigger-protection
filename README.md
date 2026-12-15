@@ -33,5 +33,6 @@ packages:
     files:
       - swith_sonoff_dual_r3_esphome/device/common/function/lighting/sonoff_dual_r3_esp32/single.yaml 
       - swith_sonoff_dual_r3_esphome/device/common/function/lighting/sonoff_dual_r3_esp32/general.yaml     
-      - swith_sonoff_dual_r3_esphome/device/lighting/general.yaml 
+      - swith_sonoff_dual_r3_esphome/device/lighting/general.yaml
+    refresh: 1d                                                                # Use 'never' to lock the version, or '1d' to check for updates daily
 ```
