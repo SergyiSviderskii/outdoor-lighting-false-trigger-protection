@@ -1,0 +1,817 @@
+esphome:
+  on_boot:
+    priority: 600  
+    then: 
+      - binary_sensor.template.publish:
+          id: flag_off 
+          state: OFF     
+      - binary_sensor.template.publish: 
+          id: general_lighting_
+          state: OFF     
+      - binary_sensor.template.publish: 
+          id: pir_on_off  
+          state: OFF 
+      - binary_sensor.template.publish: 
+          id: sun_sensor  
+          state: OFF  
+      - binary_sensor.template.publish:
+          id: flag_no_activation 
+          state: OFF  
+      - binary_sensor.template.publish:
+          id: pir_lighting  
+          state: OFF
+      - binary_sensor.template.publish:
+          id: flag_current_max
+          state: OFF   
+      - sensor.template.publish:
+          id: timer_on_off
+          state: '0.0'   
+      - text_sensor.template.publish:
+          id: point_bssid
+          state: "No data"
+      - text_sensor.template.publish:
+          id: bssid_point
+          state: "No data" 
+
+api:
+  services:
+    - service: general_lighting
+      variables:
+        general_lighting: bool
+      then:
+        - lambda: |-
+            id(general_lighting_).publish_state(general_lighting); 
+          
+
+script:
+  - id: timer_script
+    mode: restart 
+    parameters:
+      delay_ms: int
+    then:
+      - delay: !lambda return delay_ms;
+      - if:
+          condition:
+            - binary_sensor.is_on: general_lighting_
+          then:       
+            - binary_sensor.template.publish:
+                id: general_lighting_
+                state: OFF 
+          else:      
+            - light.turn_off: light_gpio27      
+      
+  - id: timer_script_pir 
+    mode: restart 
+    parameters:
+      delay_ms: int
+    then:
+      - delay: !lambda return delay_ms;
+      - binary_sensor.template.publish:
+          id: pir_lighting  
+          state: OFF 
+          
+  - id: timer_script_off
+    mode: restart  
+    then:
+      - delay: 1000ms  
+      - binary_sensor.template.publish:
+          id: flag_off 
+          state: OFF            
+
+  - id: script_delay_current_max
+    then:
+      - delay: 3000 ms                     
+      - if:
+          condition: 
+            - lambda: |-
+                return id(current).state >= $current_max; 
+          then: 
+            - binary_sensor.template.publish:
+                id: flag_current_max
+                state: ON 
+            - binary_sensor.template.publish: 
+                id: pir_on_off 
+                state: OFF 
+            - binary_sensor.template.publish: 
+                id: sun_sensor 
+                state: OFF                     
+            - switch.turn_off: solar_resolution
+            - if:
+                condition:
+                  - binary_sensor.is_on: general_lighting_
+                then:       
+                  - binary_sensor.template.publish:
+                      id: general_lighting_
+                      state: OFF 
+                else:      
+                  - light.turn_off: light_gpio27             
+            - script.execute:
+                id: service_ha
+                title_data: $friendly_name                       
+                message_data: |-
+                 🚨 
+                 🏙 Зона: $installation_area
+                 ⚠️ Статус: Критическое превышение тока  
+                # message_data: |-
+                #       🚨 
+                #       🏙 Area: $installation_area
+                #       ⚠️ Status: Critical overcurrent    
+                
+  - id: service_alarm_current_max 
+    mode: restart 
+    then:
+      - delay: 100ms      
+      - if:
+          condition:
+            - binary_sensor.is_on: general_lighting_
+          then:       
+            - binary_sensor.template.publish:
+                id: general_lighting_
+                state: OFF 
+          else:      
+            - light.turn_off: light_gpio27
+      - switch.turn_off: solar_resolution            
+      - script.execute:
+          id: service_ha
+          title_data: $friendly_name                       
+          message_data: |-
+           🚨 
+           🏙 Зона: $installation_area
+           🛠️ Статус: Было превышение тока        
+           🔄 Необходим сброс  
+        #   message_data: |-
+        #   🚨 
+        #     🏙 Area: $installation_area  
+        #   🛠️ Status: There was an overcurrent        
+        #   🔄 A reset is required     
+                 
+  - id: delay_power_pir
+    mode: restart 
+    then:
+      - delay: 30000ms 
+      - binary_sensor.template.publish: 
+          id: pir_on_off 
+          state: ON 
+          
+  - id: calculate_remaining_night_time
+    mode: restart
+    then:
+      - lambda: |-
+      
+           auto l_time = id(homeassistant_time).now();
+           
+            // 1. First, we strictly check the time. If the clock on the ESP has not yet synchronized, the calculation cannot be performed.
+            // 1. Сначала жестко проверяем время. Если часы на ESP еще не синхронизировались — расчет невозможен.
+            if (!l_time.is_valid()) {
+              ESP_LOGW("custom", "Сбой расчета: Время SNTP еще не получено от Home Assistant!");
+              id(general_lighting_).publish_state(false);
+              return;
+            }
+            
+            // 2. Next, we check the activation status and the correctness of the sun angles (The parenthesis at the end is closed!)
+            // 2. Затем проверяем статус активации и корректность углов солнца (Скобка в конце закрыта!)
+            if (!id(activation).state || 
+                std::isnan(id(sun_elevation).state) || 
+                std::isnan(id(calculated_sun_elevation).state)) {
+              id(general_lighting_).publish_state(false);
+              return;
+            }
+
+            
+            float target = id(calculated_sun_elevation).state;
+            float current_angle = id(sun_elevation).state;
+            
+            // Blocking of calculation and activation during daytime ☀️
+            // Блокировка расчета и включения в дневное время ☀️
+            if (current_angle > target) {
+              ESP_LOGD("custom", "БЛОКИРОВКА: На улице день (угол %.1f°, порог %.1f°).", current_angle, target);
+              id(general_lighting_).publish_state(false);
+              return; 
+            }
+            
+            // 3. DYNAMIC ASTRONOMICAL CALCULATION FROM THE CORE
+            // 3. ДИНАМИЧЕСКИЙ АСТРОНОМИЧЕСКИЙ РАСЧЕТ ИЗ ЯДРА
+            auto next_sunrise_target = id(sun_core).sunrise(target);
+            
+            if (!next_sunrise_target.has_value()) {
+              ESP_LOGE("custom", "Ошибка: невозможно рассчитать время для %.1f°", target);
+              id(general_lighting_).publish_state(false);
+              return;
+            }
+            
+            // 4. CALCULATE THE DIFFERENCE USING A TIMESTAMP
+            // 4. НАХОДИМ РАЗНИЦУ ЧЕРЕЗ TIMESTAMP
+            long current_ts = l_time.timestamp;
+            long target_ts = next_sunrise_target.value().timestamp;
+            
+            long remaining_seconds = target_ts - current_ts;
+            
+            // Protection: if the estimated time is in the past
+            // Защита: если расчетное время в прошлом
+            if (remaining_seconds <= 0) {
+              ESP_LOGW("custom", "Расчетное время уже в прошлом. Отключаем.");
+              id(general_lighting_).publish_state(false);              
+              return;
+            }
+            
+            // 5. CONVERT TO MILLISECONDS AND MINUTES
+            // 5. ПЕРЕВОДИМ В МИЛЛИСЕКУНДЫ И МИНУТЫ
+            long remaining_ms = remaining_seconds * 1000;
+            int remaining_minutes = remaining_seconds / 60;
+            
+
+            id(timer_on_off).publish_state(remaining_ms);
+            id(timer_script)->execute(remaining_ms);
+            if (!id(light_gpio27).remote_values.is_on()) {
+                
+              auto call = id(light_gpio27).turn_on();
+              call.perform();
+
+            }
+            
+            ESP_LOGE("main", "РАСЧЕТ ВЫПОЛНЕН! До сумерек %.1f° осталось: %ld ms (%d мин)", target, remaining_ms, remaining_minutes);
+          
+          
+output:
+  - platform: gpio
+    pin: GPIO27
+    id: output_gpio27
+    
+
+binary_sensor:
+  # button devise
+  # кнопка на устройстве
+  - platform: gpio
+    id: binary_sensor_gpio0
+    pin:
+      number: GPIO00
+      mode:
+        input: True
+        pullup: True
+      inverted: True
+    filters:
+      delayed_on_off: 300ms
+    on_release:               
+      then:
+        - if:
+            condition:
+              - binary_sensor.is_off: general_lighting_
+            then:       
+              - light.toggle: light_gpio27 
+        
+  # manual switch control
+  # выключатель пользователя
+  - platform: gpio
+    name: "Manual Switch Control"  
+    icon: mdi:gesture-tap
+    id: manual_switch_control
+    pin:
+      number: GPIO32
+      mode: INPUT_PULLUP
+      inverted: True
+    filters:
+      delayed_on_off: 300ms
+    on_state:
+      then:
+        - if:
+            condition:
+              - binary_sensor.is_off: general_lighting_
+            then:       
+              - light.toggle: light_gpio27 
+  
+  # pir on the lamp
+  # The PIR sensor operates on the leading edge to trigger lighting automation in Home Assistant.
+  # Activation is permitted only when cameras detect a human in the area,
+  # or when adjacent lighting zones are already active. The lights are turned on via a centralized lighting control point: button.press: control_ha.
+  # PIR работает по переднему фронту в автоматизацию разрешение включения освещения home assistant. 
+  # Разрешение происходит только тогда когда камеры определяют что в зоне находится объект человек,
+  # или смежные точки освещения активны. Включение происходит через единую точку управлением освещения button.press: control_ha.
+  - platform: gpio
+    name: "PIR Lighting Input"
+    id: pir_lighting_input
+    device_class: motion 
+    pin:
+      number: GPIO33
+      mode: INPUT_PULLUP
+      inverted: True
+    filters:
+      delayed_on_off: 300ms      
+
+  # The PIR sensor triggers on the falling edge to automate lighting activation in Home Assistant
+  # (in the event of a lost server connection, it polls the local `pir_lighting_input`).
+  # The system checks camera feeds to determine if a human is present within the illuminated area (a feature known as "lighting hold").
+  # The lighting timer is extended via a centralized control point: `button.press: control_ha`.
+  # The polling frequency is set to twice the specified rate.  
+  # Пир работает по заднему фронту нв автоматизацию разрешение включения освещения home assistant 
+  # (в отсутствии соединения с сервером ведёт опрос локально pir_lighting_input). 
+  # Функционально проверяются камеры, находится ли объект человек в зоне освещения (так называемая удержание освещения),
+  # Продление таймера освещения в устройстве осуществляется через единую точку управлением освещения button.press: control_ha.
+  # Частота опроса в два раза больше от заданной.  
+  - platform: template
+    name: "PIR Lighting"
+    id: pir_lighting
+    device_class: motion 
+    filters:
+      delayed_on_off: 300ms   
+    on_press:
+      then:
+        - script.execute:
+            id: timer_script_pir
+            delay_ms: !lambda return (int)(id(timer_on_off).state / 2); 
+    on_release: 
+      - if:
+          condition:
+            - binary_sensor.is_on: pir_lighting_input
+          then:    
+            - if:
+                condition:
+                  # Explicitly verify the presence of Home Assistant (by subscribing to states)
+                  # Четко проверяем присутствие именно Home Assistant (подписка на стейты)
+                  - api.connected:
+                      state_subscription_only: true
+                  - light.is_on: light_gpio27  
+                then:
+                  - button.press: control_ha  
+   
+  # Powering (activating) the PIR    
+  # Запитка (активация) PIR
+  - platform: template
+    id: sun_sensor  
+    filters:
+      # Startup protection: if a spurious pulse occurs during power-up,
+      # the filter will wait for 20 seconds. Any contact bounce will subside during this time.
+      # Защита от старта: если при включении проскочит ложный импульс,
+      # фильтр будет ждать 20 секунды. Дребезг за это время исчезнет.
+      - delayed_on: 20000ms  
+      - delayed_off: 300ms  
+    lambda: |-
+      // 1. Protection against empty solar data
+      // 1. Защита от пустых данных солнца
+      if (std::isnan(id(sun_elevation).state) || std::isnan(id(calculated_sun_elevation).state)) {
+        return false;
+      }
+
+      // If the current sun angle is lower than the calculated one
+      // Если текущий угол солнца ниже расчетного
+      bool is_dark = id(sun_elevation).state <= id(calculated_sun_elevation).state;
+      
+      // Blocking logic: peers operate at night only if the system is functioning correctly,
+      // people are at home, AND the main lighting is NOT yet switched on
+      // Логика блокировки: пиры работают ночью, только если система исправна,
+      // люди находятся дома И при этом еще НЕ включено основное освещение
+      if ((is_dark || !id(activation).state) && !id(flag_current_max).state && !id(general_lighting_).state) {
+      
+        return true;
+      } else {
+        return false;
+      }
+    on_press:   
+      then:  
+        - script.execute: delay_power_pir
+        - switch.turn_on: solar_resolution
+    on_release:   
+      then: 
+        - switch.turn_off: solar_resolution          
+        - binary_sensor.template.publish: 
+            id: pir_on_off 
+            state: OFF
+            
+  - platform: template
+    name: "PIR ON-OFF"
+    id: pir_on_off
+    device_class: power
+    
+  - platform: template
+    id: flag_no_activation       
+
+  - platform: template
+    id: flag_off
+    
+  - platform: template
+    id: flag_current_max     
+
+  - platform: template
+    name: "General Lighting"
+    icon: mdi:sun-clock
+    id: general_lighting_
+    on_press:  
+      then:  
+        - if:
+            condition:
+              - binary_sensor.is_off: flag_current_max 
+            then:
+              - script.execute: calculate_remaining_night_time 
+            else:    
+              - if:
+                  condition:
+                    - binary_sensor.is_on: flag_current_max  
+                  then:
+                    - script.execute: service_alarm_current_max  
+    on_release:   
+      then:  
+        - light.turn_off: light_gpio27            
+    
+  - platform: template
+    name: "ON-OFF"  
+    icon: mdi:lightbulb
+    lambda: !lambda |-
+      if (id(light_gpio27).remote_values.is_on()) {
+        return true;
+      } else {
+        return false;
+      }
+
+  - platform: template
+    name: "General Lighting Test Trigger"  
+    icon: mdi:theme-light-dark
+    filters:
+      # Startup protection: if a spurious pulse occurs during power-up,
+      # the filter will wait for 20 seconds. Any contact bounce will subside during this time.    
+      # Защита от старта: если при включении проскочит ложный импульс,
+      # фильтр будет ждать 20 секунды. Дребезг за это время исчезнет.
+      - delayed_on: 20000ms  
+      - delayed_off: 300ms      
+    lambda: !lambda |-
+    
+      auto l_time = id(homeassistant_time).now();
+
+      // Checking the validity of the sun angles
+      // Проверяем валидность углов солнца
+      if (std::isnan(id(sun_elevation).state) || std::isnan(id(calculated_sun_elevation).state)) {
+        return false;
+      }
+
+      // Condition: it is NOT YET time for the payment, it is ALREADY DARK outside, and there is NO ONE at home
+      // Условие: времени на плате ЕЩЕ НЕТ, на улице УЖЕ ТЕМНО, и дома НИКОГО НЕТ
+      if (l_time.is_valid() && 
+          (id(sun_elevation).state <= id(calculated_sun_elevation).state) && 
+           id(activation).state) {
+        return true;
+      } else {
+        return false;
+      }   
+ 
+
+button:            
+  # button control autom ha
+  - platform: template
+    name: "Button Control HA"
+    icon: mdi:button-pointer    
+    id: control_ha
+    on_press:
+      then:
+        - if:
+            condition: 
+              - binary_sensor.is_off: flag_off 
+            then:      
+              - if:
+                  condition: 
+                    - binary_sensor.is_off: flag_current_max
+                  then:
+                    - if:
+                        condition:
+                          - binary_sensor.is_off: general_lighting_
+                        then: 
+                          - if:
+                              condition:
+                                - light.is_off: light_gpio27 
+                              then: 
+                                - if:
+                                    condition:                        
+                                      - binary_sensor.is_on: pir_on_off
+                                      - switch.is_on: activation 
+                                    then:             
+                                      - sensor.template.publish:
+                                          id: timer_on_off
+                                          state: $timer_button     
+                                      - script.execute:
+                                          id: timer_script
+                                          delay_ms: $timer_button
+                                      - light.turn_on: light_gpio27  
+                                    else:
+                                      - if:
+                                          condition:
+                                            - switch.is_off: activation                                     
+                                          then:
+                                            - script.execute:
+                                                id: service_ha
+                                                title_data: $friendly_name 
+                                                message_data: |-
+                                                  ⚠️ ALERT: PERIMETER!                                               
+                                                  🏙 Area: $installation_area
+                                                  🟢 Status: Motion detected                                                    
+                                                # message_data: | 
+                                                #   ⚠️ ТРЕВОГА: ПЕРИМЕТР! 
+                                                #   🏙 Зона: $installation_area
+                                                #   🏃 Статус: Обнаружено движение                                       
+                              else:  
+                                - if:
+                                    condition:
+                                      - light.is_on: light_gpio27 
+                                    then:                  
+                                      - if:
+                                          condition:
+                                            - lambda: |-
+                                                return id(timer_on_off).state == 0.0; 
+                                          then:
+                                            - sensor.template.publish:
+                                                id: timer_on_off
+                                                state: $timer_switch 
+                                            - script.execute:
+                                                id: timer_script
+                                                delay_ms: $timer_switch    
+                          - if:
+                              condition:
+                                - lambda: |-
+                                    return id(timer_on_off).state != 0.0; 
+                              then: 
+                                - script.execute: 
+                                    id: timer_script
+                                    delay_ms: !lambda return (int)id(timer_on_off).state;                    
+                                - if:
+                                    condition: 
+                                      - binary_sensor.is_off: pir_lighting      
+                                    then:
+                                      - binary_sensor.template.publish:
+                                          id: pir_lighting  
+                                          state: ON                                      
+                  else: 
+                    - if:
+                        condition:
+                          - light.is_on: light_gpio27
+                        then:    
+                          - script.execute: service_alarm_current_max                    
+   
+ 
+light:
+  - platform: binary
+    id: light_gpio27 
+    output: output_gpio27
+    restore_mode: ALWAYS_OFF
+    on_turn_on:   
+      then: 
+        - delay: 300ms
+        - if:
+            condition:
+              - binary_sensor.is_off: flag_current_max 
+            then:
+              - delay: 300ms            
+              - if:  
+                  condition:
+                    - switch.is_off: activation
+                  then:          
+                    - script.execute:
+                        id: service_ha
+                        title_data: $friendly_name
+                        message_data: |-
+                          🏙 Area: $installation_area
+                          🟢 Status: ON                          
+                        # message_data: |  
+                        #   🏙 Зона: $installation_area
+                        #   🟢 Статус: Включено
+              - if:
+                  condition:
+                    - lambda: |-
+                        return id(timer_on_off).state == 0.0; 
+                  then:
+                    - button.press: control_ha                          
+            else:    
+              - if:
+                  condition:
+                    - binary_sensor.is_on: flag_current_max  
+                  then:
+                    - script.execute: service_alarm_current_max
+    on_turn_off:
+      then: 
+        - binary_sensor.template.publish:
+            id: flag_off 
+            state: ON  
+        - script.execute: timer_script_off          
+        - script.stop: timer_script
+        - script.stop: timer_script_pir 
+        - sensor.template.publish:
+            id: timer_on_off
+            state: '0.0'
+        - binary_sensor.template.publish:
+            id: pir_lighting  
+            state: OFF
+        - if:  
+            condition:
+              - switch.is_off: activation
+              - binary_sensor.is_off: flag_no_activation
+            then:          
+              - script.execute:
+                  id: service_ha
+                  title_data: $friendly_name 
+                  message_data: |-
+                      🏙 Area: $installation_area
+                      🔴 Status: OFF                   
+                #   message_data: |  
+                #     🏙 Зона: $installation_area
+                #     🔴 Статус: Выключен 
+        - binary_sensor.template.publish:
+            id: flag_no_activation
+            state: OFF                     
+                  
+                         
+switch:  
+  # turns off the lighting upon activation - off (Everyone has left the zone)
+  # выключает освещение когда активация - off (Все покинули зону)
+  - platform: template  
+    name: "Presence activation"  
+    icon: mdi:home-account
+    id: activation
+    optimistic: true
+    restore_mode: ALWAYS_ON 
+    on_turn_off:
+      then: 
+        - binary_sensor.template.publish:
+            id: flag_no_activation
+            state: ON 
+        - if:
+            condition:
+              - binary_sensor.is_on: general_lighting_
+            then:       
+              - binary_sensor.template.publish:
+                  id: general_lighting_
+                  state: OFF 
+            else:      
+              - light.turn_off: light_gpio27     
+            
+  - platform: gpio
+    pin: GPIO14
+    id: solar_resolution
+    restore_mode: ALWAYS_OFF  
+        
+ 
+sensor: 
+  - platform: template
+    name: "Calculated Sun Elevation"   
+    id: calculated_sun_elevation
+    icon: mdi:sun-angle-outline   
+    unit_of_measurement: °
+    accuracy_decimals: 1
+    lambda: |-
+      
+      auto tm = id(homeassistant_time).now();
+    
+      if (tm.is_valid()) {
+        int day_of_year = tm.to_c_tm().tm_yday;
+        int year = tm.to_c_tm().tm_year + 1900;
+      
+        // Dynamically determine the number of days in a year (365 or 366)
+        // Динамически определяем количество дней в году (365 или 366)
+        float days_in_year = ((year % 4 == 0 && year % 100 != 0) || (year % 400 == 0)) ? 366.0f : 365.0f;
+        
+        // Correct solstice shift
+        // Корректный сдвиг солнцестояния
+        int offset = (days_in_year > 365.0f) ? 173 : 172; 
+    
+        float base = -6.5f;
+        float amp = -1.5f;
+        
+        // Range: from -5° (winter) to -8.0° (summer)
+        // Диапазон: от -5° (зима) до -8.0° (лето)
+        float target = base + amp * cosf((day_of_year - offset) * 2.0f * (float)M_PI / days_in_year);
+    
+        ESP_LOGD("sun-logic", "Home logic: Day=%d, Target=%.2f°, Current=%.2f°",
+              day_of_year, target, id(sun_elevation).state);
+        
+        // Force rounding to 1 decimal place before sending to Home Assistant
+        // Принудительное округление до 1 знака после запятой перед отправкой в Home Assistant
+        return roundf(target * 10.0f) / 10.0f;
+      } else {
+        return -6.5f;
+      }      
+    update_interval: 30s        
+
+  - platform: template
+    id: timer_on_off
+    update_interval: never
+    unit_of_measurement: "ms"
+    accuracy_decimals: 0    
+    
+  - platform: cse7761
+    voltage:
+      name: "Voltage"
+      device_class: voltage
+      unit_of_measurement: V
+      state_class: measurement 
+      accuracy_decimals: 2
+      filters:
+        - round: 2 # Rounds the value to 2 decimal places before sending it to HA         
+    current_1:
+      id: current_one
+      device_class: current
+      unit_of_measurement: A    
+      state_class: measurement
+      accuracy_decimals: 2
+      filters:
+        - round: 2         
+    current_2:
+      id: current_two
+      device_class: current
+      unit_of_measurement: A    
+      state_class: measurement
+      accuracy_decimals: 2
+      filters:
+        - round: 2        
+    active_power_1:
+      id: power_one
+      device_class: power
+      unit_of_measurement: W
+      state_class: measurement 
+      accuracy_decimals: 2 
+      filters:
+        - multiply: -1.0   
+        - round: 2         
+    active_power_2:
+      id: power_two
+      device_class: power
+      unit_of_measurement: W
+      state_class: measurement 
+      accuracy_decimals: 2 
+      filters:
+        - multiply: -1.0    
+        - round: 2       
+    update_interval: $update_interval 
+      
+  - platform: template
+    name: "Current"
+    id: current    
+    device_class: current
+    unit_of_measurement: A    
+    state_class: measurement
+    accuracy_decimals: 2
+    filters:
+      - round: 2        
+    lambda: |-
+      float c1 = id(current_one).state;
+      float c2 = id(current_two).state;
+      if (std::isnan(c1)) c1 = 0.0;
+      if (std::isnan(c2)) c2 = 0.0;
+      return c1 + c2;  
+    update_interval: $update_interval 
+    on_value:
+      then:
+        - if:  
+            condition:
+              or:
+                - light.is_on: light_gpio27 
+                - switch.is_on: solar_resolution 
+            then:
+              # =========================================================================
+              # А. OVERCURRENT MONITORING (PROTECTION REMAINS ACTIVE AND FUNCTIONAL AT ALL TIMES!)
+              # =========================================================================            
+              # =========================================================================
+              # А. КОНТРОЛЬ ПРЕВЫШЕНИЯ ТОКА (ЗАЩИТА ОСТАЕТСЯ И РАБОТАЕТ ВСЕГДА!)
+              # =========================================================================
+              - if:
+                  condition:               
+                    - lambda: 'return !std::isnan(x) && x >= $current_max;'                       
+                  then:   
+                    - if:
+                        condition:
+                          - not:
+                              - script.is_running: script_delay_current_max 
+                          - binary_sensor.is_off: flag_current_max
+                        then:  
+                          # Start the monitoring timer. If the current remains high for 3 seconds, trip the relay.
+                          # Запускаем таймер проверки. Если ток высокий 3 секунды — рубим реле.
+                          - script.execute: script_delay_current_max
+                  else: 
+                    - if:
+                        condition:
+                          - script.is_running: script_delay_current_max
+                        then:
+                          - script.stop: script_delay_current_max             
+              
+                          
+  - platform: template
+    name: "Power"
+    id: power_template
+    device_class: power
+    unit_of_measurement: W
+    state_class: measurement 
+    accuracy_decimals: 2 
+    filters:
+      - round: 2      
+    lambda: |-
+      float p1 = id(power_one).state;
+      float p2 = id(power_two).state;
+      if (std::isnan(p1)) p1 = 0.0;
+      if (std::isnan(p2)) p2 = 0.0;
+      return p1 + p2;    
+    update_interval: $update_interval
+    
+  - platform: integration
+    name: "Energy"
+    sensor: power_template
+    time_unit: h
+    unit_of_measurement: "Wh"
+    accuracy_decimals: 2 
+    filters:
+      - round: 2      
+    restore: false
+    state_class: total_increasing
+    device_class: energy 
