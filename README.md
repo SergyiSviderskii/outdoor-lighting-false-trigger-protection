@@ -1,15 +1,46 @@
-# outdoor-lighting-false-trigger-protection
-Fault-tolerant outdoor lighting system (Sonoff Dual R3 / ESPHome + Home Assistant) with relay-isolated 220V PIRs, camera fusion, and blind-spot handoff.
+# Outdoor Smart Lighting with False-Trigger Protection
 
+This is a core outdoor lighting node built around a **Sonoff Dual R3**, 220V PIR motion sensors, an intermediate relay, and **ESPHome** firmware.
 
-🚧 Project Status: Active / Step-by-Step Release
-This repository is being published incrementally. Stage 1 (Hardware wiring & autonomous ESPHome firmware) is now live. Home Assistant cross-zone automations and recovery scripts will be added in upcoming updates.
+> **🚧 Project Roadmap (Stage 1 of 3)**
+> This release covers the standalone hardware node and its firmware (**Stage 1**). In upcoming updates, I will publish the **Home Assistant** automations that tie all outdoor nodes together into a unified system to filter out false triggers.
 
-### Alternative: Remote Installation via GitHub Packages (No Manual File Copying)
+---
 
-Instead of manually copying folders to `/config/esphome/`, you can pull the configuration and custom component directly from this GitHub repository. 
+## 📂 What's Inside `swith_sonoff_dual_r3_esphome/`
 
-Create a new device in ESPHome, make sure all required keys from `secrets.yaml` are added to your local `/config/esphome/secrets.yaml`, and paste the following configuration:
+Everything required to build and configure the hardware node is located in the `swith_sonoff_dual_r3_esphome/` folder:
+* **Wiring Diagram:** A complete schematic combining the Sonoff Dual R3, intermediate relay, manual switch, and PIR sensors into a single unit ([Open interactive diagram in draw.io Viewer](https://diagrams.net)).
+* **Modular ESPHome Firmware:** YAML configuration files assembled via `packages`.
+* **Hardware Photos:** Reference photos of the components used to assemble the node.
+
+---
+
+## ⚙️ Core Device Logic & Features
+
+1. **Manual & Automatic Control with On-Device Solar Calculation:**
+   * Lighting operates in both manual (wall switch) and automatic modes.
+   * The target sun elevation angle is calculated **directly on the ESP32** without relying on external server templates.
+2. **Dual-Duration Timers (`timer_switch` vs. `timer_button`):**
+   * Manual activation and automatic PIR activation use **separate timers**. When turned on manually via a physical switch, the light stays on longer than during brief automatic motion triggers.
+3. **Timer Extension via Virtual Button:**
+   * Extending the active light duration is handled by pressing the device's virtual button entity (`Control HA`), which resets and carries over whichever timer duration was originally triggered (manual or automatic).
+4. **Outward PIR Architecture (False-Trigger Protection):**
+   * Because outdoor lighting is highly vulnerable to false triggers (animals, wind, weather), **the PIR sensor does not trigger the relay directly inside the firmware**. Instead, it reports outward to Home Assistant automations, which validate movement across cameras and adjacent zones before sending a command back to turn on the light.
+5. **Dual-Mode Operation: Lighting vs. 24/7 Perimeter Security (`Presence activation`):**
+   * The firmware includes a centralized **Presence activation** toggle controlled by Home Assistant's presence/geofence automations:
+     * **When `ON` (Someone is in the zone):** The node operates as a smart light, activating only when the sun is below the calculated elevation threshold.
+     * **When `OFF` (Zone is empty):** The node switches to a **24/7 security mode**—the light never turns on upon motion, and any trigger immediately sends a perimeter alert notification to Home Assistant.
+6. **Physical & Virtual Bus Grouping:**
+   * Multiple nodes can be linked together into synchronized lighting groups using either a **physical control wire** or a **"virtual cable"** (via Home Assistant automations).
+
+*To fully reveal how all these features work together as a cohesive system, the project will be rolled out incrementally—upcoming stages will introduce the Home Assistant automations that orchestrate cross-zone filtering, group synchronization, and fault recovery.*
+
+---
+
+## 🚀 Remote Installation via GitHub Packages
+
+Instead of manually copying folders to `/config/esphome/`, you can pull the configuration directly from this repository. Create a new ESP32 device in ESPHome, add your Wi-Fi credentials to `/config/esphome/secrets.yaml`, and paste your `substitutions` and `packages` block below:
 
 ```yaml
 # swith sonoff dual r3 
@@ -36,3 +67,10 @@ packages:
       - swith_sonoff_dual_r3_esphome/device/lighting/general.yaml
     refresh: 1d                                                                # Use 'never' to lock the version, or '1d' to check for updates daily
 ```
+
+---
+
+## 📄 License
+
+This project is licensed under the [MIT License](LICENSE).
+
