@@ -34,6 +34,8 @@ Everything required to build and configure the hardware node is located in the `
      * **When `OFF` (Zone is empty):** The node switches to a **24/7 security mode**—the light never turns on upon motion, and any trigger immediately sends a perimeter alert notification to Home Assistant.
 6. **Physical & Virtual Bus Grouping:**
    * Multiple nodes can be linked together into synchronized lighting groups using either a **physical control wire** or a **"virtual cable"** (via Home Assistant automations).
+   * In group mode, the lighting duration is governed by a dedicated astronomical timer that automatically calculates the remaining time from the moment of activation until the target morning sun elevation angle. Furthermore, if these virtual sun triggers are left active in Home Assistant, the lighting operates completely autonomously—turning on at dusk and turning off at dawn strictly based on the calculated sun angles.
+
 
 *To fully reveal how all these features work together as a cohesive system, the project will be rolled out incrementally—upcoming stages will introduce the Home Assistant automations that orchestrate cross-zone filtering, group synchronization, and fault recovery.*
 
