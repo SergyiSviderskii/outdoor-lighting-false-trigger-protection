@@ -109,9 +109,9 @@ script:
                 id: service_ha
                 title_data: $friendly_name                       
                 message_data: |-
-                      🚨 
-                      🏙 Area: $installation_area
-                      ⚠️ Status: Critical overcurrent    
+                  🚨 
+                  🏙 Area: $installation_area
+                  ⚠️ Status: Critical overcurrent    
                 # message_data: |-
                 #  🚨 
                 #  🏙 Зона: $installation_area
@@ -135,10 +135,10 @@ script:
           id: service_ha
           title_data: $friendly_name                       
           message_data: |-
-          🚨 
+            🚨 
             🏙 Area: $installation_area  
-          🛠️ Status: There was an overcurrent        
-          🔄 A reset is required 
+           🛠️ Status: There was an overcurrent        
+           🔄 A reset is required 
         #   message_data: |-
         #   🚨 
         #   🏙 Зона: $installation_area
