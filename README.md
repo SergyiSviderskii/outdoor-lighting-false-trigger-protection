@@ -13,7 +13,8 @@ Everything required to build and configure the hardware node is located in the `
 * **Wiring Diagram:** A complete schematic combining the Sonoff Dual R3, intermediate relay, manual switch, and PIR sensors into a single unit.
 * ✏️ **[Open Editable Schematic in diagrams.net (.drawio)](https://viewer.diagrams.net/?tags=%7B%7D&highlight=0000ff&edit=_blank&layers=1&nav=1#Uhttps%3A%2F%2Fraw.githubusercontent.com%2FSergyiSviderskii%2Foutdoor-lighting-false-trigger-protection%2Fmain%2Fswith_sonoff_dual_r3_esphome%2Fswith_sonoff_dual_r3_esphome_pir.drawio)**
 * **Modular ESPHome Firmware:** YAML configuration files assembled via `packages`.
-* **Hardware Photos:** Reference photos of the components used to assemble the node.
+* **Hardware Photos:** Reference photos of the components used to assemble the node: 'swith_sonoff_dual_r3_esphome
+/фото/'.
 
 ---
 
