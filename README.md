@@ -47,7 +47,11 @@ Everything required to build and configure the hardware node is located in the `
 Instead of manually copying folders to `/config/esphome/`, you can pull the configuration directly from this repository. Create a new ESP32 device in ESPHome, add your Wi-Fi credentials to `/config/esphome/secrets.yaml`, and paste your `substitutions` and `packages` block below:
 
 ```yaml
-# swith sonoff dual r3 
+# swith sonoff dual r3
+
+# Simply omitting a value in the firmware’s "password_ota" (configuration/metadata) does not
+# eliminate the empty value—even empty quotation marks still act as a "passport" entry.
+# To get rid of it completely, you need to comment it out in the code itself.  
 substitutions:
   hostname: "lighting-street"                     # device name
   friendly_name: "💡 Lighting"                    # custom device name   
