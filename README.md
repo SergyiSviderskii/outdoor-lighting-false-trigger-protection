@@ -36,7 +36,8 @@ Everything required to build and configure the hardware node is located in the `
 6. **Physical & Virtual Bus Grouping:**
    * Multiple nodes can be linked together into synchronized lighting groups using either a **physical control wire** or a **"virtual cable"** (via Home Assistant automations).
    * In group mode, the lighting duration is governed by a dedicated astronomical timer that automatically calculates the remaining time from the moment of activation until the target morning sun elevation angle. Furthermore, if these virtual sun triggers are left active in Home Assistant, the lighting operates completely autonomously—turning on at dusk and turning off at dawn strictly based on the calculated sun angles.
-
+      
+*It is also worth noting that the PIR settings were configured as follows: the timer was set to a medium value, sensitivity was set to maximum, and the device was configured to operate in sunlight—that is, during the daytime.
 
 *To fully reveal how all these features work together as a cohesive system, the project will be rolled out incrementally—upcoming stages will introduce the Home Assistant automations that orchestrate cross-zone filtering, group synchronization, and fault recovery.*
 
