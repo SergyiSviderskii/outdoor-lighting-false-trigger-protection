@@ -109,13 +109,13 @@ script:
                 id: service_ha
                 title_data: $friendly_name                       
                 message_data: |-
-                 🚨 
-                 🏙 Зона: $installation_area
-                 ⚠️ Статус: Критическое превышение тока  
+                      🚨 
+                      🏙 Area: $installation_area
+                      ⚠️ Status: Critical overcurrent    
                 # message_data: |-
-                #       🚨 
-                #       🏙 Area: $installation_area
-                #       ⚠️ Status: Critical overcurrent    
+                #  🚨 
+                #  🏙 Зона: $installation_area
+                #  ⚠️ Статус: Критическое превышение тока  
                 
   - id: service_alarm_current_max 
     mode: restart 
@@ -135,15 +135,15 @@ script:
           id: service_ha
           title_data: $friendly_name                       
           message_data: |-
-           🚨 
-           🏙 Зона: $installation_area
-           🛠️ Статус: Было превышение тока        
-           🔄 Необходим сброс  
+          🚨 
+            🏙 Area: $installation_area  
+          🛠️ Status: There was an overcurrent        
+          🔄 A reset is required 
         #   message_data: |-
         #   🚨 
-        #     🏙 Area: $installation_area  
-        #   🛠️ Status: There was an overcurrent        
-        #   🔄 A reset is required     
+        #   🏙 Зона: $installation_area
+        #   🛠️ Статус: Было превышение тока        
+        #   🔄 Необходим сброс            
                  
   - id: delay_power_pir
     mode: restart 
@@ -163,7 +163,8 @@ script:
             // 1. First, we strictly check the time. If the clock on the ESP has not yet synchronized, the calculation cannot be performed.
             // 1. Сначала жестко проверяем время. Если часы на ESP еще не синхронизировались — расчет невозможен.
             if (!l_time.is_valid()) {
-              ESP_LOGW("custom", "Сбой расчета: Время SNTP еще не получено от Home Assistant!");
+              ESP_LOGW("custom", "Calculation error: SNTP time has not yet been received from Home Assistant!");
+              //ESP_LOGW("custom", "Сбой расчета: Время SNTP еще не получено от Home Assistant!");
               id(general_lighting_).publish_state(false);
               return;
             }
@@ -184,7 +185,8 @@ script:
             // Blocking of calculation and activation during daytime ☀️
             // Блокировка расчета и включения в дневное время ☀️
             if (current_angle > target) {
-              ESP_LOGD("custom", "БЛОКИРОВКА: На улице день (угол %.1f°, порог %.1f°).", current_angle, target);
+              ESP_LOGD("custom", "BLOCKAGE: It's daytime outside (угол %.1f°, threshold %.1f°).", current_angle, target);
+              //ESP_LOGD("custom", "БЛОКИРОВКА: На улице день (угол %.1f°, порог %.1f°).", current_angle, target);
               id(general_lighting_).publish_state(false);
               return; 
             }
@@ -194,7 +196,8 @@ script:
             auto next_sunrise_target = id(sun_core).sunrise(target);
             
             if (!next_sunrise_target.has_value()) {
-              ESP_LOGE("custom", "Ошибка: невозможно рассчитать время для %.1f°", target);
+              ESP_LOGE("custom", "Error: Unable to calculate time for %.1f°", target);
+              //ESP_LOGE("custom", "Ошибка: невозможно рассчитать время для %.1f°", target);
               id(general_lighting_).publish_state(false);
               return;
             }
@@ -209,7 +212,8 @@ script:
             // Protection: if the estimated time is in the past
             // Защита: если расчетное время в прошлом
             if (remaining_seconds <= 0) {
-              ESP_LOGW("custom", "Расчетное время уже в прошлом. Отключаем.");
+              ESP_LOGW("custom", "The allotted time has passed. Shutting down.");
+              //ESP_LOGW("custom", "Расчетное время уже в прошлом. Отключаем.");
               id(general_lighting_).publish_state(false);              
               return;
             }
@@ -229,7 +233,8 @@ script:
 
             }
             
-            ESP_LOGE("main", "РАСЧЕТ ВЫПОЛНЕН! До сумерек %.1f° осталось: %ld ms (%d мин)", target, remaining_ms, remaining_minutes);
+            ESP_LOGE("main", "CALCULATION COMPLETE! Until twilight %.1f° left: %ld ms (%d мин)", target, remaining_ms, remaining_minutes);
+            //ESP_LOGE("main", "РАСЧЕТ ВЫПОЛНЕН! До сумерек %.1f° осталось: %ld ms (%d мин)", target, remaining_ms, remaining_minutes);
           
           
 output:
