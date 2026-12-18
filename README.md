@@ -92,7 +92,9 @@ All automation examples in this folder are mapped directly to the property layou
 
 3. **Fault Recovery & Presence Synchronization:** [`example_lighting_general.yaml`](./home_assistant_automations/example_lighting_general.yaml)
    * Handles automated state restoration after Home Assistant restarts, power outages, or temporary Wi-Fi dropouts, as well as switching between active lighting and 24/7 perimeter security modes.
-   * *Note: This is a real production recovery automation covering both outdoor nodes (ESPHome) and indoor rooms (Zigbee/ESPHome). Indoor entity IDs retain their original transliterated names and serve as practical examples of multi-device sequential recovery with 1-second anti-flood delays.*
+   * *Note: This is a real production recovery automation covering both outdoor nodes (example ESPHome: in this repository) and indoor rooms
+(example ESPHome: https://github.com/SergyiSviderskii/smart-lighting-freeze-protection/tree/main/lighting_ESPHome)
+(example Zigbee: https://github.com/SergyiSviderskii/smart-lighting-freeze-protection/tree/main/lighting_Zigbee). Indoor entity IDs retain their original transliterated names and serve as practical examples of multi-device sequential recovery with 1-second anti-flood delays.*
 
 
 
