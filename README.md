@@ -79,6 +79,7 @@ packages:
 All automation examples in this folder are mapped directly to the property layout schematic:
 * **Topology Schematic:** [`home_assistant_automations/example_street_lighting_plan.drawio`](./home_assistant_automations/example_street_lighting_plan.drawio)
 * ✏️  **[Open Editable Schematic in diagrams.net (.drawio)](https://viewer.diagrams.net/?tags=%7B%7D&highlight=0000ff&edit=_blank&layers=1&nav=1#Uhttps%3A%2F%2Fraw.githubusercontent.com%2FSergyiSviderskii%2Foutdoor-lighting-false-trigger-protection%2Fmain%2Fhome_assistant_automations%2Fexample_street_lighting_plan.drawio)**
+*  Video cameras (Wi-Fi connection) are integrated into Home Assistant via the Frigate application.
 
 ### 📂 What's Inside `home_assistant_automations/`
 
