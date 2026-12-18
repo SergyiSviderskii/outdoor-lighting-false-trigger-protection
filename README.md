@@ -76,6 +76,30 @@ packages:
       - swith_sonoff_dual_r3_esphome/device/lighting/general.yaml
     refresh: 1d                                                                # Use 'never' to lock the version, or '1d' to check for updates daily
 ```
+## 🧩 Stage 2: Home Assistant Automations & Site Topology
+
+**🚧 Project Roadmap (Stage 2 of 3)** This release introduces the **Home Assistant** automations that orchestrate the ESPHome lighting nodes across the property. All examples are taken from a real-world production setup where physical devices, cameras, and adjacent zones interact to eliminate false triggers.
+
+### 🗺️ Site Lighting Topology
+All automation examples in this folder are mapped directly to the property layout schematic:
+* **Topology Schematic:** [`home_assistant_automations/example_street_lighting_plan.drawio`](./home_assistant_automations/example_street_lighting_plan.drawio)
+* ✏️ **[Open Editable Site Plan in diagrams.net (.drawio)](https://diagrams.net)**
+
+### 📂 What's Inside `home_assistant_automations/`
+
+1. **Cross-Zone Handoff & False-Trigger Filtering:** [`examples_automations_ha_device.yaml`](./home_assistant_automations/examples_automations_ha_device.yaml)
+   * Demonstrates how individual ESPHome nodes interact with Home Assistant, adjacent PIR zones, and camera person-detection sensors.
+   * Implements multi-sensor validation and mid-timer hold logic to prevent false triggers while ensuring seamless lighting handoffs as a person moves from zone to zone.
+
+2. **Group Synchronization & General Street Lighting:** [`example_general_street_lighting.yaml`](./home_assistant_automations/example_general_street_lighting.yaml)
+   * Shows how independent outdoor nodes are organized into physical (`front_wire`, `back_wire`) and virtual (`laundry`, `veranda`) lighting groups.
+   * Includes astronomical night triggers and double-check command verification (`Second Nudge`) to guarantee state delivery.
+
+3. **Fault Recovery & Presence Synchronization:** [`example_lighting_general.yaml`](./home_assistant_automations/example_lighting_general.yaml)
+   * Handles automated state restoration after Home Assistant restarts, power outages, or temporary Wi-Fi dropouts, as well as switching between active lighting and 24/7 perimeter security modes.
+   * *Note: This is a real production recovery automation covering both outdoor nodes (ESPHome) and indoor rooms (Zigbee/ESPHome). Indoor entity IDs retain their original transliterated names and serve as practical examples of multi-device sequential recovery with 1-second anti-flood delays.*
+
+
 
 ---
 
