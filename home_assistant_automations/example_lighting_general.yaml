@@ -1,0 +1,232 @@
+- id: ''
+  alias: 'Switching on/off, returning the activation state of lighting presence detection'
+  description: ''
+  triggers:
+    # --- PRESENCE ZONE TRIGGER (SYNCHRONIZATION) ---
+    - trigger: state    
+      entity_id: input_boolean.auxiliary_automation_components_have_entered_or_exited_the_electrical_control_zone
+
+    # --- DEVICE CONNECTION LOSS / RESTORATION TRIGGER ---
+    - trigger: state   
+      entity_id:
+        - switch.house_vannaia_lighting_presence_activation
+        - switch.house_garazh_lighting_presence_activation
+        - switch.house_garazh_sprava_lighting_presence_activation
+        - switch.house_garazh_sleva_lighting_presence_activation  
+        - switch.house_seni_lighting_presence_activation
+        - switch.street_sarai_1_lighting_presence_activation
+        - light.house_spalnia_lighting_on_off
+        - light.house_gostinaia_lighting_on_off
+        - light.house_zal_lighting_1_on_off
+        - light.house_zal_lighting_2_on_off        
+        - light.house_kukhnia_lighting_on_off
+        - light.house_letniaia_kukhnia_lighting_1_on_off
+        - light.house_letniaia_kukhnia_lighting_2_on_off
+        - light.house_koridor_lighting_on_off
+        - light.house_veranda_lighting_on_off
+        - light.house_cherdak_lighting_on_off
+        - light.bathhouse_parnaia_lighting_on_off
+        - light.bathhouse_predbannik_lighting_on_off 
+        - light.bathhouse_podval_lighting_on_off
+        - light.bathhouse_cherdak_lighting_on_off
+ 
+      from:
+        - unavailable
+        - unknown
+      for:
+        seconds: 5   
+ 
+    # --- DEVICE CONNECTION LOSS / RESTORATION TRIGGER---
+    - trigger: state   
+      entity_id:
+        - switch.street_front_bathhouse_lighting_presence_activation        
+        - switch.street_laundry_drying_lighting_presence_activation
+        - switch.street_entrance_bathhouse_basement_lighting_presence_activation        
+        - switch.street_firewood_storage_lighting_presence_activation
+        - switch.street_behind_shed_lighting_presence_activation
+        - switch.street_entrance_house_veranda_lighting_presence_activation        
+        - switch.street_house_left_lighting_presence_activation
+        - switch.street_house_front_lighting_presence_activation
+        - switch.street_house_right_lighting_presence_activation
+        - switch.street_house_backyard_lighting_presence_activation
+        - switch.street_wicket_post_lighting_presence_activation 
+      id: street_recovery 
+      from:
+        - unavailable
+        - unknown
+      for:
+        seconds: 5  
+        
+  conditions: []
+  
+  actions:
+    - choose:
+
+        # =========================================================================
+        # SCENARIO A: IN THE ZONE
+        # =========================================================================
+        - conditions:
+            - condition: state
+              entity_id: input_boolean.auxiliary_automation_components_have_entered_or_exited_the_electrical_control_zone
+              state: 'on'  
+          sequence:
+            # 1. Smooth activation of virtual lighting toggle switches
+            - repeat:
+                for_each:
+                  - switch.house_vannaia_lighting_presence_activation
+                  - switch.house_garazh_lighting_presence_activation
+                  - switch.house_garazh_sprava_lighting_presence_activation
+                  - switch.house_garazh_sleva_lighting_presence_activation 
+                  - switch.house_seni_lighting_presence_activation 
+                  - switch.street_front_bathhouse_lighting_presence_activation
+                  - switch.street_behind_shed_lighting_presence_activation
+                  - switch.street_entrance_house_veranda_lighting_presence_activation
+                  - switch.street_firewood_storage_lighting_presence_activation
+                  - switch.street_entrance_bathhouse_basement_lighting_presence_activation
+                  - switch.street_wicket_post_lighting_presence_activation
+                  - switch.street_house_left_lighting_presence_activation
+                  - switch.street_house_front_lighting_presence_activation
+                  - switch.street_house_right_lighting_presence_activation
+                  - switch.street_laundry_drying_lighting_presence_activation
+                  - switch.street_house_backyard_lighting_presence_activation 
+                  - switch.street_sarai_1_lighting_presence_activation
+                sequence:
+                  # IF diamond: Ignore the dead ones; strike only those that are mistakenly lit up in 'on' mode
+                  - if:
+                      - condition: template
+                        value_template: "{{ states(repeat.item) not in ['unavailable', 'unknown'] }}"
+                      - condition: template
+                        value_template: "{{ is_state(repeat.item, 'off') }}"
+                    then:
+                      - action: homeassistant.turn_on 
+                        target:
+                          entity_id: "{{ repeat.item }}"
+                      - delay: "00:00:01"
+                      
+                    else: [] 
+
+            # 2. PERFECT TIMING: Seamless pickup of Zigbee sequences via default timer triggering
+            - repeat:
+                for_each:
+                  - house_kukhnia
+                  - house_letniaia_kukhnia_1
+                  - house_letniaia_kukhnia_2
+                  - house_koridor
+                  - house_veranda
+                  - house_cherdak
+                  - bathhouse_parnaia
+                  - bathhouse_predbannik
+                  - bathhouse_podval
+                  - bathhouse_cherdak
+                sequence:
+                  - if:
+                      - condition: template
+                        value_template: "{{ states('light.' ~ repeat.item ~ '_lighting_on_off') not in ['unavailable', 'unknown'] }}"
+                      - condition: template
+                        value_template: "{{ states('light.' ~ repeat.item ~ '_lighting_on_off') == 'on' }}"                      
+                      - condition: template
+                        value_template: "{{ states('timer.taimer_vkliuchennogo_osveshcheniia_' ~ repeat.item ~ '_on_off') != 'active' }}"   
+                        
+                    then:                
+                      # Just start the timer; it will pick up its default 10-second duration from the HA settings
+                      - action: timer.start
+                        target:
+                          entity_id: "{{ 'timer.taimer_vkliuchennogo_osveshcheniia_' ~ repeat.item ~ '_on_off' }}"
+                          
+                      - delay: "00:00:01"
+                      
+                    else: []
+                    
+            # 🎯 FINAL STREET KICK: Executed when a street-level device reconnects
+            - if:
+                # 1. Let’s verify: the automation was indeed triggered by the outdoor reconnection event!
+                - condition: trigger
+                  id: street_recovery  
+                
+                # 2. Let’s check: does the device, having just come to life, consider it to be nighttime?
+                # We look for the `sun_sensor` on a board that has come back to life. If its value is 'on', it means the night-time calculation on that board was successful.
+                - condition: template
+                  value_template: >-
+                    {% set dev_id = device_id(trigger.entity_id) %}
+                    {% if dev_id is defined and dev_id is not none %}
+                      {% set entities = device_entities(dev_id) | select('search', 'binary_sensor.*trigger_obshchego_osveshcheniia') | list %}
+                      {% if entities | count > 0 %}
+                        {{ is_state(entities[0], 'on') }}
+                      {% else %}
+                        false
+                      {% endif %}
+                    {% else %}
+                      false
+                    {% endif %}
+                    
+              then: 
+                - delay: "00:00:01"              
+              
+                # The device sprang to life in the middle of the night — we’re simply triggering the general outdoor automation system
+                - action: automation.trigger
+                  target:
+                    entity_id: automation.obshchee_lighting_street
+                  data:
+                    skip_condition: true
+                    
+              else: []            
+
+        # =========================================================================
+        # SCENARIO B: MASS DEPARTURE FROM THE PREMISES (Shutting down the entire house upon departure)
+        # =========================================================================
+        - conditions:
+            - condition: state
+              entity_id: input_boolean.auxiliary_automation_components_have_entered_or_exited_the_electrical_control_zone
+              state: 'off'  
+          sequence:
+            # Turn off, one by one, the lights that were switched on either via activation or directly.
+            - repeat:
+                for_each:
+                  - switch.house_vannaia_lighting_presence_activation
+                  - switch.house_garazh_lighting_presence_activation
+                  - switch.house_garazh_sprava_lighting_presence_activation
+                  - switch.house_garazh_sleva_lighting_presence_activation  
+                  - switch.house_seni_lighting_presence_activation
+                  - switch.street_front_bathhouse_lighting_presence_activation
+                  - switch.street_behind_shed_lighting_presence_activation
+                  - switch.street_entrance_house_veranda_lighting_presence_activation
+                  - switch.street_firewood_storage_lighting_presence_activation
+                  - switch.street_entrance_bathhouse_basement_lighting_presence_activation
+                  - switch.street_wicket_post_lighting_presence_activation
+                  - switch.street_house_left_lighting_presence_activation
+                  - switch.street_house_front_lighting_presence_activation
+                  - switch.street_house_right_lighting_presence_activation
+                  - switch.street_laundry_drying_lighting_presence_activation
+                  - switch.street_house_backyard_lighting_presence_activation 
+                  - switch.street_sarai_1_lighting_presence_activation
+                  - light.house_spalnia_lighting_on_off
+                  - light.house_gostinaia_lighting_on_off
+                  - light.house_zal_lighting_1_on_off
+                  - light.house_zal_lighting_2_on_off
+                  - light.house_kukhnia_lighting_on_off
+                  - light.house_letniaia_kukhnia_lighting_1_on_off
+                  - light.house_letniaia_kukhnia_lighting_2_on_off
+                  - light.house_koridor_lighting_on_off
+                  - light.house_veranda_lighting_on_off
+                  - light.house_cherdak_lighting_on_off
+                  - light.bathhouse_parnaia_lighting_on_off
+                  - light.bathhouse_predbannik_lighting_on_off 
+                  - light.bathhouse_podval_lighting_on_off
+                  - light.bathhouse_cherdak_lighting_on_off
+                sequence:
+                  # IF diamond: Ignore the dead ones; strike only those that are mistakenly lit up in 'on' mode.
+                  - if:
+                      - condition: template
+                        value_template: "{{ states(repeat.item) not in ['unavailable', 'unknown'] }}"
+                      - condition: template
+                        value_template: "{{ is_state(repeat.item, 'on') }}"
+                    then:
+                      - action: homeassistant.turn_off 
+                        target:
+                          entity_id: "{{ repeat.item }}"
+                      - delay: "00:00:01"
+                      
+                    else: []   
+                    
+  mode: queued 
+  max: 25 

@@ -1,0 +1,179 @@
+- id: ''
+  alias: General street lighting
+  description: 'Optimized street lighting control'
+
+  triggers:
+    # 1. ASTRONOMY
+    - trigger: state   
+      id: activation_sun    
+      entity_id:
+        - binary_sensor.street_front_bathhouse_lighting_general_lighting_test_trigger
+        - binary_sensor.street_entrance_bathhouse_basement_lighting_general_lighting_test_trigger  
+        - binary_sensor.street_laundry_drying_lighting_general_lighting_test_trigger        
+        - binary_sensor.street_firewood_storage_lighting_general_lighting_test_trigger        
+        - binary_sensor.street_behind_shed_lighting_general_lighting_test_trigger
+        - binary_sensor.street_entrance_house_veranda_lighting_general_lighting_test_trigger
+        - binary_sensor.street_wicket_post_lighting_general_lighting_test_trigger
+        - binary_sensor.street_house_left_lighting_general_lighting_test_trigger
+        - binary_sensor.street_house_front_lighting_general_lighting_test_trigger
+        - binary_sensor.street_house_right_lighting_general_lighting_test_trigger
+        - binary_sensor.street_house_backyard_lighting_general_lighting_test_trigger
+      from: 'off'
+      to: 'on'      
+        
+    # WIRE 1: Line A (front) - GENUINE ACTIVATION
+    # Triggers only when someone ACTUALLY switches the sensor to 'on'
+    - trigger: state
+      id: provod_1_on
+      entity_id:
+        - binary_sensor.street_house_right_lighting_manual_switch_control
+        - binary_sensor.street_house_front_lighting_manual_switch_control
+        - binary_sensor.street_house_left_lighting_manual_switch_control
+        - binary_sensor.street_wicket_post_lighting_manual_switch_control
+      from: 'off'        
+      to: 'on'
+
+    # WIRE 2: Line B (backyard) - DIRECT ACTIVATION
+    - trigger: state
+      id: provod_2_on
+      entity_id:
+        - binary_sensor.street_front_bathhouse_lighting_manual_switch_control
+        - binary_sensor.street_entrance_bathhouse_basement_lighting_manual_switch_control
+        - binary_sensor.street_house_backyard_lighting_manual_switch_control
+      from: 'off'        
+      to: 'on'
+
+    # LINE 1: Line A (front) - CLEAN SHUTDOWN
+    # Triggers only when every single sensor has reliably switched to 'off'
+    # This trigger completely ignores 'unavailable' and 'unknown' states!
+    - trigger: state
+      id: provod_1_off     
+      entity_id:
+        - binary_sensor.street_house_right_lighting_manual_switch_control
+        - binary_sensor.street_house_front_lighting_manual_switch_control
+        - binary_sensor.street_house_left_lighting_manual_switch_control
+        - binary_sensor.street_wicket_post_lighting_manual_switch_control
+      from: 'on'        
+      to: 'off'
+
+    # WIRE 2: Line B (backyard) - CLEAN SHUTDOWN
+    - trigger: state
+      id: provod_2_off
+      entity_id:
+        - binary_sensor.street_front_bathhouse_lighting_manual_switch_control
+        - binary_sensor.street_entrance_bathhouse_basement_lighting_manual_switch_control
+        - binary_sensor.street_house_backyard_lighting_manual_switch_control
+      from: 'on'        
+      to: 'off'
+
+      
+  conditions: 
+    - condition: state
+      entity_id: input_boolean.auxiliary_automation_components_have_entered_or_exited_the_electrical_control_zone
+      state: 'on'  
+        
+  actions:
+    # Creating a mapping between manual control sensors, status sensors, and ESPHome services
+    - variables:
+        is_front_manual_on: >-
+          {{ states('binary_sensor.street_house_right_lighting_manual_switch_control') == 'on' or
+             states('binary_sensor.street_house_front_lighting_manual_switch_control') == 'on' or
+             states('binary_sensor.street_house_left_lighting_manual_switch_control') == 'on' or
+             states('binary_sensor.street_wicket_post_lighting_manual_switch_control') == 'on' }}
+        is_back_manual_on: >-
+          {{ states('binary_sensor.street_front_bathhouse_lighting_manual_switch_control') == 'on' or
+             states('binary_sensor.street_entrance_bathhouse_basement_lighting_manual_switch_control') == 'on' or
+             states('binary_sensor.street_house_backyard_lighting_manual_switch_control') == 'on' }}
+             
+        # Dynamic list of all devices and their parameters
+        # esphome.***** (The host name as reflected in the system in operation HA actions)
+        devices: >-
+          [
+            {"action": "esphome.lighting_street_house_right_general_lighting",    
+             "manual": "binary_sensor.street_house_right_lighting_manual_switch_control",  
+             "state": "binary_sensor.street_house_right_lighting_general_lighting", "type": "front_wire"},
+            {"action": "esphome.lighting_street_house_front_general_lighting",    
+             "manual": "binary_sensor.street_house_front_lighting_manual_switch_control", 
+             "state": "binary_sensor.street_house_front_lighting_general_lighting", "type": "front_wire"},
+            {"action": "esphome.lighting_street_house_left_general_lighting",     
+             "manual": "binary_sensor.street_house_left_lighting_manual_switch_control", 
+             "state": "binary_sensor.street_house_left_lighting_general_lighting", "type": "front_wire"},
+            {"action": "esphome.lighting_street_wicket_post_general_lighting",   
+             "manual": "binary_sensor.street_wicket_post_lighting_manual_switch_control",
+             "state": "binary_sensor.street_wicket_post_lighting_general_lighting", "type": "front_wire"},
+            {"action": "esphome.lighting_street_front_bathhouse_general_lighting",
+             "manual": "binary_sensor.street_front_bathhouse_lighting_manual_switch_control", 
+             "state": "binary_sensor.street_front_bathhouse_lighting_general_lighting", "type": "back_wire"},
+            {"action": "esphome.lighting_street_entr_basem_bath_general_lighting",
+             "manual": "binary_sensor.street_entrance_bathhouse_basement_lighting_manual_switch_control",
+             "state": "binary_sensor.street_entrance_bathhouse_basement_lighting_general_lighting", "type": "back_wire"},
+            {"action": "esphome.lighting_street_house_backyard_general_lighting",  
+             "manual": "binary_sensor.street_house_backyard_lighting_manual_switch_control", 
+             "state": "binary_sensor.street_house_backyard_lighting_general_lighting", "type": "back_wire"},
+            {"action": "esphome.lighting_street_laundry_drying_general_lighting", 
+             "manual": "none", 
+             "state": "binary_sensor.street_laundry_drying_lighting_general_lighting", "type": "laundry"},
+            {"action": "esphome.lighting_street_entranc_veranda_general_lighting", 
+             "manual": "none", 
+             "state": "binary_sensor.street_entrance_house_veranda_lighting_general_lighting", "type": "veranda"},
+            {"action": "esphome.lighting_street_firewo_general_lighting",          
+             "manual": "none", 
+             "state": "binary_sensor.street_firewood_storage_lighting_general_lighting", "type": "no_wire"},
+            {"action": "esphome.lighting_street_behind_barn_general_lighting",    
+             "manual": "none", 
+             "state": "binary_sensor.street_behind_shed_lighting_general_lighting", "type": "no_wire"}
+          ]
+
+    # SINGLE CYCLE OF BYPASSING ALL DEVICES
+    - repeat:
+        for_each: "{{ devices }}"
+        sequence:
+          - variables:
+              # Calculating the target state for a specific device within a loop
+              target_state: >-
+                {% if repeat.item.type == 'front_wire' %}
+                  {{ is_front_manual_on and states(repeat.item.manual) == 'on' }}
+                {% elif repeat.item.type == 'back_wire' %}
+                  {{ is_back_manual_on and states(repeat.item.manual) == 'on' }}
+                {% elif repeat.item.type == 'laundry' %}
+                  {{ is_back_manual_on }}
+                {% elif repeat.item.type == 'veranda' %}
+                  {{ is_front_manual_on or is_back_manual_on }}
+                {% else %}
+                  {# For wireless devices (e.g., firewood, out behind the shed), send 'false' when powering off #}
+                  false
+                {% endif %}
+              
+              # Correct conversion of a flag into an 'on' or 'off' string
+              target_string: "{{ 'on' if target_state else 'off' }}"
+              
+              # Whether to send a command (comparing the current state with the target state)
+              need_action: "{{ is_state(repeat.item.state, 'off' if target_state else 'on') }}"
+
+          # Send the initial nudge if the state does not match, or if the automation was triggered by a reconnection or an astronomy-related event
+          - if:
+              - condition: template
+                value_template: "{{ need_action or trigger.id in ['activation_sun', 'street_recovery'] }}"
+                
+            then:
+              - action: "{{ repeat.item.action }}"
+                data:
+                  general_lighting: "{{ target_state }}"
+              - delay: "00:00:01"
+
+              # IF Diamond: Double-Check Verification (The Second Nudge)
+              - if:
+                  - condition: template
+                    value_template: "{{ is_state(repeat.item.state, 'off' if target_state else 'on') }}"
+                    
+                then:
+                  - action: "{{ repeat.item.action }}"
+                    data:
+                      general_lighting: "{{ target_state }}"
+                  - delay: "00:00:01"
+                  
+                else: []
+                
+            else: []
+
+  mode: restart

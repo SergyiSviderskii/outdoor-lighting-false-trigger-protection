@@ -1,0 +1,1256 @@
+- id: ''
+  alias: Activation of PIR-based lighting for outdoor areas, home entrances, and verandas
+  description: 'Dynamic permission granting for device-side lighting logic'
+
+  triggers:
+    # TRIGGER: Issuance of authorization to turn on     
+    - trigger: state
+      entity_id:
+        - binary_sensor.house_veranda_door_veranda_street
+      from: 
+        - 'off'
+      to: 
+        - 'on'    
+      id: strict_first_on     
+      
+    # TRIGGER: Issuance of authorization to turn on 
+    - trigger: state
+      entity_id:
+        - binary_sensor.street_entrance_house_veranda_lighting_pir_lighting_input  # ESPHome id: pir_lighting_input 
+      from: 'off'
+      to: 'on'
+      id: strict_pir_on    
+      
+    # TRIGGER: Issuance of authorization to turn on 
+    - trigger: state
+      entity_id:
+        - binary_sensor.street_entrance_house_veranda_lighting_pir_lighting  # ESPHome id: pir_lighting
+      from: 'on'
+      to: 'off'
+      id: strict_pir_hold          
+
+    # TRIGGER: Issuance of authorization to turn on (overlapping, adjacent zones)
+    - trigger: state
+      entity_id:
+        - binary_sensor.street_house_left_lighting_pir_lighting  # ESPHome id: pir_lighting
+        - binary_sensor.street_front_bathhouse_lighting_pir_lighting  # ESPHome id: pir_lighting
+      from: 'off'
+      to: 'on'
+      id: strict_motion_on
+      
+    # CAMERA TRIGGER: People > 0 (Permission Request Enabled)
+    - trigger: numeric_state
+      entity_id:
+        - sensor.backyard_bathhouse_left_person_active_count
+        - sensor.backyard_bathhouse_left_person_count
+        - sensor.backyard_house_veranda_person_active_count
+        - sensor.backyard_house_veranda_person_count
+      above: 0
+      id: strict_motion_on     
+  
+  conditions: 
+    - condition: state
+      entity_id: binary_sensor.street_entrance_house_veranda_lighting_general_lighting  # ESPHome id: general_lighting  # ESPHome id: general_lighting
+      state: 'off' 
+              
+  actions:
+    - choose:
+
+        # ==================================================================
+        # BRANCH 1: TURNING ON THE LIGHTS
+        # ==================================================================
+        - conditions:
+            - condition: trigger
+              id: strict_first_on    
+              
+          sequence:
+            - if:
+                # Verify that the device is physically on the network (ignoring the "unknown" standby state)
+                - condition: not
+                  conditions:
+                    - condition: state
+                      entity_id: button.street_entrance_house_veranda_lighting_control_ha
+                      state: unavailable
+                      
+              then:
+                - action: button.press
+                  target:
+                    entity_id: button.street_entrance_house_veranda_lighting_control_ha # ESPHome id: control_ha
+                  data: {}
+                  
+              else: []
+
+        # ==================================================================
+        # BRANCH 2: ISSUING A SMART PERMISSION TO TURN ON THE LIGHT FOR A DEVICE
+        # ==================================================================
+        - conditions:
+            - condition: state
+              entity_id: binary_sensor.street_entrance_house_veranda_lighting_pir_lighting_input  # ESPHome id: pir_lighting_input
+              state: 'on' 
+            - condition: state
+              entity_id: binary_sensor.street_entrance_house_veranda_lighting_on_off
+              state: 'off'                   
+            - condition: template
+              value_template: >
+              
+                {% set cam_1 = states.binary_sensor.backyard_bathhouse_left_person_occupancy %}
+                {% set cam_2 = states.binary_sensor.backyard_house_veranda_person_occupancy %}
+                {% set pir_1 = states.binary_sensor.street_front_bathhouse_lighting_pir_lighting %}
+                {% set pir_2 = states.binary_sensor.street_house_left_lighting_pir_lighting %}
+                
+                {{
+                
+                  (
+                    states('sensor.backyard_bathhouse_left_person_count') | int(0) > 0 or
+                    cam_1 is not none and cam_1.state not in ['unavailable', 'unknown'] and 
+                    (cam_1.state == 'on' or (now() - cam_1.last_changed).total_seconds() < 5)
+                  )
+                  or
+                  (
+                    states('sensor.backyard_house_veranda_person_count') | int(0) > 0 or
+                    cam_2 is not none and cam_2.state not in ['unavailable', 'unknown'] and 
+                    (cam_2.state == 'on' or (now() - cam_2.last_changed).total_seconds() < 5)
+                  )
+                  or
+                  (
+                    pir_1 is not none and pir_1.state not in ['unavailable', 'unknown'] and 
+                    (pir_1.state == 'on' or (now() - pir_1.last_changed).total_seconds() < 10)
+                  )  
+                  or
+                  (
+                    pir_2 is not none and pir_2.state not in ['unavailable', 'unknown'] and 
+                    (pir_2.state == 'on' or (now() - pir_2.last_changed).total_seconds() < 10)
+                  )                    
+                  
+                }} 
+                
+            - condition: or
+              conditions:                  
+                - condition: trigger
+                  id: strict_pir_on                   
+                - condition: trigger
+                  id: strict_motion_on                  
+                  
+          sequence:  
+            - if:
+                # Verify that the device is physically on the network (ignoring the "unknown" standby state)
+                - condition: not
+                  conditions:
+                    - condition: state
+                      entity_id: button.street_entrance_house_veranda_lighting_control_ha # ESPHome id: control_ha
+                      state: unavailable
+                      
+              then:
+                - action: button.press
+                  target:
+                    entity_id: button.street_entrance_house_veranda_lighting_control_ha # ESPHome id: control_ha
+                  data: {}
+                  
+              else: []
+                
+        # ==================================================================
+        # BRANCH 3: HOLD (timer midpoint check OR new PIR pulse)
+        # ==================================================================
+        - conditions:
+            - condition: state
+              entity_id: binary_sensor.street_entrance_house_veranda_lighting_on_off
+              state: 'on'
+            - condition: or
+              conditions:
+                - condition: trigger
+                  id: strict_pir_on                
+                - condition: and
+                  conditions:
+                    - condition: trigger
+                      id: strict_pir_hold
+                    - condition: template
+                      value_template: >
+                      
+                        {% set pir = states.binary_sensor.street_entrance_house_veranda_lighting_pir_lighting_input %}
+                        
+                        {{ 
+         
+                          (
+                            pir is not none and pir.state not in ['unavailable', 'unknown'] and 
+                            (pir.state == 'on' or (now() - pir.last_changed).total_seconds() < 15)
+                          )
+                          or
+                          (
+                            states('sensor.backyard_bathhouse_left_person_count') | int(0) > 0 or
+                            states('binary_sensor.backyard_bathhouse_left_person_occupancy') == 'on'
+                          ) 
+                          or
+                          (
+                            states('sensor.backyard_house_veranda_person_count') | int(0) > 0 or
+                            states('binary_sensor.backyard_house_veranda_person_occupancy') == 'on'
+                          )
+                          
+                        }}                       
+                    
+          sequence:  
+            - if:
+                # Verify that the device is physically on the network (ignoring the "unknown" standby state)
+                - condition: not
+                  conditions:
+                    - condition: state
+                      entity_id: button.street_entrance_house_veranda_lighting_control_ha # ESPHome id: control_ha
+                      state: unavailable
+                      
+              then:
+                - action: button.press
+                  target:
+                    entity_id: button.street_entrance_house_veranda_lighting_control_ha # ESPHome id: control_ha
+                  data: {}
+                  
+              else: []              
+
+  mode: restart
+
+
+
+- id: ''
+  alias: Activation of PIR-based lighting for outdoor areas, entrances bathhouse
+  description: 'Dynamic permission granting for device-side lighting logic'
+
+  triggers:
+    # TRIGGER: Issuance of authorization to turn on     
+    - trigger: state
+      entity_id:
+        - binary_sensor.bathhouse_anteroom_door_anteroom_street
+      from: 
+        - 'off'
+      to: 
+        - 'on'    
+      id: strict_first_on    
+      
+    # TRIGGER: Issuance of authorization to turn on 
+    - trigger: state
+      entity_id:
+        - binary_sensor.street_front_bathhouse_lighting_pir_lighting_input  # ESPHome id: pir_lighting_input        
+      from: 'off'
+      to: 'on'
+      id: strict_pir_on    
+      
+    - trigger: state
+      entity_id:
+        - binary_sensor.street_front_bathhouse_lighting_pir_lighting  # ESPHome id: pir_lighting        
+      from: 'on'
+      to: 'off'
+      id: strict_pir_hold       
+
+     # TRIGGER: Issuance of authorization to turn on (overlapping, adjacent zones)
+    - trigger: state
+      entity_id:
+        - binary_sensor.street_laundry_drying_lighting_pir_lighting  # ESPHome id: pir_lighting
+        - binary_sensor.street_entrance_bathhouse_basement_lighting_pir_lighting  # ESPHome id: pir_lighting
+      from: 'off'
+      to: 'on'
+      id: strict_motion_on
+      
+    # CAMERA TRIGGER: People > 0 (Permission Request Enabled)
+    - trigger: numeric_state
+      entity_id:
+        - sensor.backyard_bathhouse_left_person_active_count
+        - sensor.backyard_bathhouse_left_person_count
+        - sensor.backyard_house_veranda_person_active_count
+        - sensor.backyard_house_veranda_person_count
+      above: 0
+      id: strict_motion_on            
+  
+  conditions: 
+    - condition: state
+      entity_id: binary_sensor.street_front_bathhouse_lighting_general_lighting  # ESPHome id: general_lighting
+      state: 'off'   
+                
+  actions:
+    - choose:
+        # ==================================================================
+        # BRANCH 1: PERMISSIONS TO TURN ON THE LIGHTS
+        # ==================================================================
+        - conditions:
+            - condition: trigger
+              id: strict_first_on   
+              
+          sequence:
+            - if:
+                # Verify that the device is physically on the network (ignoring the "unknown" standby state)
+                - condition: not
+                  conditions:
+                    - condition: state
+                      entity_id: button.street_front_bathhouse_lighting_control_ha # ESPHome id: control_ha
+                      state: unavailable
+                      
+              then:
+                - action: button.press
+                  target:
+                    entity_id: button.street_front_bathhouse_lighting_control_ha # ESPHome id: control_ha
+                  data: {}          
+
+        # ==================================================================
+        # BRANCH 2: ISSUING A SMART PERMISSION TO TURN ON THE LIGHT FOR A DEVICE
+        # ==================================================================
+        - conditions: 
+            - condition: state
+              entity_id: binary_sensor.street_front_bathhouse_lighting_pir_lighting_input  # ESPHome id: pir_lighting_input
+              state: 'on' 
+            - condition: state
+              entity_id: binary_sensor.street_front_bathhouse_lighting_on_off
+              state: 'off'                   
+            - condition: template
+              value_template: >
+              
+                {% set cam_1 = states.binary_sensor.backyard_bathhouse_left_person_occupancy %}
+                {% set cam_2 = states.binary_sensor.backyard_house_veranda_person_occupancy %}
+                {% set pir_1 = states.binary_sensor.street_entrance_bathhouse_basement_lighting_pir_lighting %}
+                {% set pir_2 = states.binary_sensor.street_laundry_drying_lighting_pir_lighting %}
+                
+                {{
+                
+                  (
+                    states('sensor.backyard_bathhouse_left_person_count') | int(0) > 0 or
+                    cam_1 is not none and cam_1.state not in ['unavailable', 'unknown'] and 
+                    (cam_1.state == 'on' or (now() - cam_1.last_changed).total_seconds() < 5)
+                  )
+                  or
+                  (
+                    states('sensor.backyard_house_veranda_person_count') | int(0) > 0 or
+                    cam_2 is not none and cam_2.state not in ['unavailable', 'unknown'] and 
+                    (cam_2.state == 'on' or (now() - cam_2.last_changed).total_seconds() < 5)
+                  ) 
+                  or
+                  (
+                    pir_1 is not none and pir_1.state not in ['unavailable', 'unknown'] and 
+                    (pir_1.state == 'on' or (now() - pir_1.last_changed).total_seconds() < 10)
+                  )  
+                  or
+                  (
+                    pir_2 is not none and pir_2.state not in ['unavailable', 'unknown'] and 
+                    (pir_2.state == 'on' or (now() - pir_2.last_changed).total_seconds() < 10)
+                  ) 
+                  
+                }}
+                
+            - condition: or
+              conditions:                  
+                - condition: trigger
+                  id: strict_pir_on                   
+                - condition: trigger
+                  id: strict_motion_on 
+                  
+          sequence:
+            - if:
+                # Verify that the device is physically on the network (ignoring the "unknown" standby state)
+                - condition: not
+                  conditions:
+                    - condition: state
+                      entity_id: button.street_front_bathhouse_lighting_control_ha # ESPHome id: control_ha
+                      state: unavailable
+                      
+              then:
+                - action: button.press
+                  target:
+                    entity_id: button.street_front_bathhouse_lighting_control_ha # ESPHome id: control_ha
+                  data: {}
+                  
+              else: []     
+              
+        # ==================================================================
+        # BRANCH 3: HOLD (timer midpoint check OR new PIR pulse)
+        # ==================================================================
+        - conditions:
+            - condition: state
+              entity_id: binary_sensor.street_front_bathhouse_lighting_on_off
+              state: 'on'               
+            - condition: or
+              conditions:
+                - condition: trigger
+                  id: strict_pir_on                
+                - condition: and
+                  conditions:
+                    - condition: trigger
+                      id: strict_pir_hold
+                    - condition: template
+                      value_template: >
+                      
+                        {% set pir = states.binary_sensor.street_front_bathhouse_lighting_pir_lighting_input %}
+
+                        {{ 
+         
+                          (
+                            pir is not none and pir.state not in ['unavailable', 'unknown'] and 
+                            (pir.state == 'on' or (now() - pir.last_changed).total_seconds() < 15)
+                          )
+                          or
+                          (
+                            states('sensor.backyard_bathhouse_left_person_count') | int(0) > 0 or
+                            states('binary_sensor.backyard_bathhouse_left_person_occupancy') == 'on'
+                          ) 
+                          or
+                          (
+                            states('sensor.backyard_house_veranda_person_count') | int(0) > 0 or
+                            states('binary_sensor.backyard_house_veranda_person_occupancy') == 'on'
+                          )
+                          
+                        }}                     
+                    
+          sequence:
+            - if:
+                # Verify that the device is physically on the network (ignoring the "unknown" standby state)
+                - condition: not
+                  conditions:
+                    - condition: state
+                      entity_id: button.street_front_bathhouse_lighting_control_ha # ESPHome id: control_ha
+                      state: unavailable
+                      
+              then:
+                - action: button.press
+                  target:
+                    entity_id: button.street_front_bathhouse_lighting_control_ha # ESPHome id: control_ha
+                  data: {}
+                  
+              else: []                  
+
+  mode: restart
+
+
+
+- id: ''
+  alias: Activation of PIR-based lighting for outdoor areas, for a laundry drying area
+  description: 'Dynamic permission granting for device-side lighting logic'
+
+  triggers:
+    # TRIGGER: Issuance of authorization to turn on 
+    - trigger: state
+      entity_id:
+        - binary_sensor.street_laundry_drying_lighting_pir_lighting_input  # ESPHome id: pir_lighting_input
+      from: 'off'
+      to: 'on'
+      id: strict_pir_on   
+      
+    - trigger: state
+      entity_id:
+        - binary_sensor.street_laundry_drying_lighting_pir_lighting  # ESPHome id: pir_lighting        
+      from: 'on'
+      to: 'off'
+      id: strict_pir_hold         
+
+    # TRIGGER: Issuance of authorization to turn on (overlapping, adjacent zones)
+    - trigger: state
+      entity_id:
+        - binary_sensor.street_firewood_storage_lighting_pir_lighting  # ESPHome id: pir_lighting
+        - binary_sensor.street_front_bathhouse_lighting_pir_lighting  # ESPHome id: pir_lighting
+      from: 'off'
+      to: 'on'
+      id: strict_motion_on
+      
+    # CAMERA TRIGGER: People > 0 (Permission Request Enabled)
+    - trigger: numeric_state
+      entity_id:
+        - sensor.backyard_house_veranda_person_active_count
+        - sensor.backyard_house_veranda_person_count 
+      above: 0
+      id: strict_motion_on   
+  
+  conditions: 
+    - condition: state
+      entity_id: binary_sensor.street_laundry_drying_lighting_general_lighting  # ESPHome id: general_lighting
+      state: 'off' 
+      
+  actions:
+    - choose:
+        # ==================================================================
+        # BRANCH 1: ISSUING A SMART PERMISSION TO TURN ON THE LIGHT FOR A DEVICE
+        # ==================================================================
+        - conditions:        
+            - condition: state
+              entity_id: binary_sensor.street_laundry_drying_lighting_pir_lighting_input  # ESPHome id: pir_lighting_input
+              state: 'on' 
+            - condition: state
+              entity_id: binary_sensor.street_laundry_drying_lighting_on_off
+              state: 'off'                   
+            - condition: template
+              value_template: >
+              
+                {% set cam = states.binary_sensor.backyard_house_veranda_person_occupancy %}
+                {% set pir_1 = states.binary_sensor.street_front_bathhouse_lighting_pir_lighting %}
+                {% set pir_2 = states.binary_sensor.street_firewood_storage_lighting_pir_lighting %}
+                
+                {{
+                
+                  (
+                    states('sensor.backyard_house_veranda_person_count') | int(0) > 0 or
+                    cam is not none and cam.state not in ['unavailable', 'unknown'] and 
+                    (cam.state == 'on' or (now() - cam.last_changed).total_seconds() < 5)
+                  )
+                  or
+                  (
+                    pir_1 is not none and pir_1.state not in ['unavailable', 'unknown'] and 
+                    (pir_1.state == 'on' or (now() - pir_1.last_changed).total_seconds() < 10)
+                  )  
+                  or
+                  (
+                    pir_2 is not none and pir_2.state not in ['unavailable', 'unknown'] and 
+                    (pir_2.state == 'on' or (now() - pir_2.last_changed).total_seconds() < 10)
+                  )   
+                  
+                }}
+                
+            - condition: or
+              conditions:                  
+                - condition: trigger
+                  id: strict_pir_on                   
+                - condition: trigger
+                  id: strict_motion_on 
+                  
+          sequence:
+            - if:
+                # Verify that the device is physically on the network (ignoring the "unknown" standby state)
+                - condition: not
+                  conditions:
+                    - condition: state
+                      entity_id: button.street_laundry_drying_lighting_control_ha # ESPHome id: control_ha
+                      state: unavailable
+                      
+              then:
+                - action: button.press
+                  target:
+                    entity_id: button.street_laundry_drying_lighting_control_ha # ESPHome id: control_ha
+                  data: {}
+                  
+              else: [] 
+              
+        # ==================================================================
+        # BRANCH 2: HOLD (mid-timer check OR new PIR pulse)
+        # ================================================================== 
+        - conditions:
+            - condition: state
+              entity_id: binary_sensor.street_laundry_drying_lighting_on_off
+              state: 'on'                   
+            - condition: or
+              conditions:
+                - condition: trigger
+                  id: strict_pir_on                
+                - condition: and
+                  conditions:
+                    - condition: trigger
+                      id: strict_pir_hold
+                    - condition: template
+                      value_template: >
+                      
+                        {% set pir = states.binary_sensor.street_laundry_drying_lighting_pir_lighting_input %}
+                        
+                        {{ 
+         
+                          (
+                            pir is not none and pir.state not in ['unavailable', 'unknown'] and 
+                            (pir.state == 'on' or (now() - pir.last_changed).total_seconds() < 15)
+                          )
+                          
+                        }}
+                    
+          sequence:
+            - if:
+                # Verify that the device is physically on the network (ignoring the "unknown" standby state)
+                - condition: not
+                  conditions:
+                    - condition: state
+                      entity_id: button.street_laundry_drying_lighting_control_ha # ESPHome id: control_ha
+                      state: unavailable
+                      
+              then:
+                - action: button.press
+                  target:
+                    entity_id: button.street_laundry_drying_lighting_control_ha # ESPHome id: control_ha
+                  data: {}
+                  
+              else: []                  
+
+  mode: restart 
+
+    
+ 
+- id: ''
+  alias: Activation of PIR-based lighting for outdoor areas, entrance to the sauna basement
+  description: 'Dynamic permission granting for device-side lighting logic'
+
+  triggers:
+    # TRIGGER: Issuance of authorization to turn on      
+    - trigger: state
+      entity_id:
+        - light.bathhouse_basement_lighting_on_off
+      from: 
+        - 'off'
+        - 'on'     
+      to: 
+        - 'on'    
+        - 'off' 
+      id: strict_first_on   
+      
+    # TRIGGER: Issuance of authorization to turn on 
+    - trigger: state
+      entity_id:
+        - binary_sensor.street_entrance_bathhouse_basement_lighting_pir_lighting_input  # ESPHome id: pir_lighting_input
+      from: 'off'
+      to: 'on'
+      id: strict_pir_on   
+      
+    - trigger: state
+      entity_id:
+        - binary_sensor.street_entrance_bathhouse_basement_lighting_pir_lighting  # ESPHome id: pir_lighting        
+      from: 'on'
+      to: 'off'
+      id: strict_pir_hold         
+
+    # TRIGGER: Issuance of authorization to turn on (overlapping, adjacent zones)
+    - trigger: state
+      entity_id:
+        - binary_sensor.street_firewood_storage_lighting_pir_lighting  # ESPHome id: pir_lighting
+        - binary_sensor.street_behind_shed_lighting_pir_lighting  # ESPHome id: pir_lighting
+        - binary_sensor.street_front_bathhouse_lighting_pir_lighting  # ESPHome id: pir_lighting
+      from: 'off'
+      to: 'on'
+      id: strict_motion_on
+      
+    # CAMERA TRIGGER: People > 0 (Permission Request Enabled)
+    - trigger: numeric_state
+      entity_id:
+        - sensor.backyard_house_veranda_person_active_count
+        - sensor.backyard_house_veranda_person_count        
+      above: 0
+      id: strict_motion_on        
+  
+  conditions: 
+    - condition: state
+      entity_id: binary_sensor.street_entrance_bathhouse_basement_lighting_general_lighting  # ESPHome id: general_lighting
+      state: 'off' 
+                
+  actions:
+    - choose:
+        # ==================================================================
+        # BRANCH 1: PERMISSIONS TO TURN ON THE LIGHTS
+        # ==================================================================
+        - conditions:
+            - condition: trigger
+              id: strict_first_on  
+              
+          sequence:
+            - if:
+                # Verify that the device is physically on the network (ignoring the "unknown" standby state)
+                - condition: not
+                  conditions:
+                    - condition: state
+                      entity_id: button.street_entrance_bathhouse_basement_lighting_control_ha # ESPHome id: control_ha
+                      state: unavailable
+                      
+              then:
+                - action: button.press
+                  target:
+                    entity_id: button.street_entrance_bathhouse_basement_lighting_control_ha # ESPHome id: control_ha
+                  data: {}
+                  
+              else: [] 
+              
+        # ==================================================================
+        # BRANCH 2: ISSUING A SMART PERMISSION TO TURN ON THE LIGHT FOR A DEVICE
+        # ==================================================================
+        - conditions:        
+            - condition: state
+              entity_id: binary_sensor.street_entrance_bathhouse_basement_lighting_pir_lighting_input  # ESPHome id: pir_lighting_input
+              state: 'on' 
+            - condition: state
+              entity_id: binary_sensor.street_entrance_bathhouse_basement_lighting_on_off
+              state: 'off'             
+            - condition: template
+              value_template: >
+              
+                {% set cam = states.binary_sensor.backyard_house_veranda_person_occupancy %}
+                {% set pir_1 = states.binary_sensor.street_front_bathhouse_lighting_pir_lighting %}
+                {% set pir_2 = states.binary_sensor.street_behind_shed_lighting_pir_lighting %}
+                {% set pir_3 = states.binary_sensor.street_firewood_storage_lighting_pir_lighting %}
+                
+                {{
+                
+                  (
+                    states('sensor.backyard_house_veranda_person_count') | int(0) > 0 or
+                    cam is not none and cam.state not in ['unavailable', 'unknown'] and 
+                    (cam.state == 'on' or (now() - cam.last_changed).total_seconds() < 5)
+                  )
+                  or
+                  (
+                    pir_1 is not none and pir_1.state not in ['unavailable', 'unknown'] and 
+                    (pir_1.state == 'on' or (now() - pir_1.last_changed).total_seconds() < 10)
+                  )  
+                  or
+                  (
+                    pir_2 is not none and pir_2.state not in ['unavailable', 'unknown'] and 
+                    (pir_2.state == 'on' or (now() - pir_2.last_changed).total_seconds() < 10)
+                  ) 
+                  or
+                  (
+                    pir_3 is not none and pir_3.state not in ['unavailable', 'unknown'] and 
+                    (pir_3.state == 'on' or (now() - pir_3.last_changed).total_seconds() < 10)
+                  )                    
+                  
+                }}
+            - condition: or
+              conditions:                  
+                - condition: trigger
+                  id: strict_pir_on                   
+                - condition: trigger
+                  id: strict_motion_on  
+                  
+          sequence:
+            - if:
+                # Verify that the device is physically on the network (ignoring the "unknown" standby state)
+                - condition: not
+                  conditions:
+                    - condition: state
+                      entity_id: button.street_entrance_bathhouse_basement_lighting_control_ha # ESPHome id: control_ha
+                      state: unavailable
+                      
+              then:
+                - action: button.press
+                  target:
+                    entity_id: button.street_entrance_bathhouse_basement_lighting_control_ha # ESPHome id: control_ha
+                  data: {}
+                  
+              else: []   
+                
+        # ==================================================================
+        # BRANCH 3: HOLD (timer midpoint check OR new PIR pulse)
+        # ==================================================================                
+        - conditions:
+            - condition: state
+              entity_id: binary_sensor.street_entrance_bathhouse_basement_lighting_on_off
+              state: 'on'    
+            - condition: or
+              conditions:
+                - condition: trigger
+                  id: strict_pir_on                
+                - condition: and
+                  conditions:
+                    - condition: trigger
+                      id: strict_pir_hold
+                    - condition: template
+                      value_template: >
+                      
+                        {% set pir = states.binary_sensor.street_entrance_bathhouse_basement_lighting_pir_lighting_input %}
+                        
+                        {{
+                            
+                          (
+                            pir is not none and pir.state not in ['unavailable', 'unknown'] and 
+                            (pir.state == 'on' or (now() - pir.last_changed).total_seconds() < 15)
+                          )
+                          or
+                          (
+                            states('sensor.backyard_house_veranda_person_count') | int(0) > 0 or
+                            states('binary_sensor.backyard_house_veranda_person_occupancy') == 'on'
+                          )
+                          
+                        }}                   
+               
+          sequence:
+            - if:
+                # Verify that the device is physically on the network (ignoring the "unknown" standby state)
+                - condition: not
+                  conditions:
+                    - condition: state
+                      entity_id: button.street_entrance_bathhouse_basement_lighting_control_ha # ESPHome id: control_ha
+                      state: unavailable
+                      
+              then:
+                - action: button.press
+                  target:
+                    entity_id: button.street_entrance_bathhouse_basement_lighting_control_ha # ESPHome id: control_ha
+                  data: {}
+                  
+              else: []                    
+
+  mode: restart
+
+
+ 
+- id: ''
+  alias: Activation of PIR-based lighting for outdoor areas, behind the shed
+  description: 'Dynamic permission granting for device-side lighting logic'
+
+  triggers:
+    # TRIGGER: Issuance of authorization to turn on
+    - trigger: state
+      entity_id:
+        - binary_sensor.street_behind_shed_lighting_pir_lighting_input  # ESPHome id: pir_lighting_input
+      from: 'off'
+      to: 'on'
+      id: strict_pir_on 
+      
+    - trigger: state
+      entity_id:
+        - binary_sensor.street_behind_shed_lighting_pir_lighting # ESPHome id: pir_lighting        
+      from: 'on'
+      to: 'off'
+      id: strict_pir_hold        
+      
+    # TRIGGER: Issuance of authorization to turn on (overlapping, adjacent zones)
+    - trigger: state
+      entity_id:
+        - binary_sensor.street_firewood_storage_lighting_pir_lighting # ESPHome id: pir_lighting
+        - binary_sensor.street_entrance_bathhouse_basement_lighting_pir_lighting # ESPHome id: pir_lighting
+      from: 'off'
+      to: 'on'
+      id: strict_motion_on      
+      
+    # CAMERA TRIGGER: People > 0 (Permission Request Enabled)
+    - trigger: numeric_state
+      entity_id:
+        - sensor.backyard_house_veranda_person_active_count
+        - sensor.backyard_house_veranda_person_count        
+      above: 0
+      id: strict_motion_on       
+  
+  conditions: 
+    - condition: state
+      entity_id: binary_sensor.street_behind_shed_lighting_general_lighting  # ESPHome id: general_lighting
+      state: 'off'           
+                
+  actions:
+    - choose:
+        # ==================================================================
+        # BRANCH 1: ISSUING A SMART PERMISSION TO TURN ON THE LIGHT FOR A DEVICE
+        # ==================================================================
+        - conditions:        
+            - condition: state
+              entity_id: binary_sensor.street_behind_shed_lighting_pir_lighting_input  # ESPHome id: pir_lighting_input
+              state: 'on' 
+            - condition: state
+              entity_id: binary_sensor.street_behind_shed_lighting_on_off
+              state: 'off'                   
+            - condition: template
+              value_template: >
+              
+                {% set cam = states.binary_sensor.backyard_house_veranda_person_occupancy %}
+                {% set pir_1 = states.binary_sensor.street_entrance_bathhouse_basement_lighting_pir_lighting %}
+                {% set pir_2 = states.binary_sensor.street_firewood_storage_lighting_pir_lighting %}
+                
+                {{
+                
+                  (
+                    states('sensor.backyard_house_veranda_person_count') | int(0) > 0 or
+                    cam is not none and cam.state not in ['unavailable', 'unknown'] and 
+                    (cam.state == 'on' or (now() - cam.last_changed).total_seconds() < 5)
+                  )
+                  or
+                  (
+                    pir_1 is not none and pir_1.state not in ['unavailable', 'unknown'] and 
+                    (pir_1.state == 'on' or (now() - pir_1.last_changed).total_seconds() < 10)
+                  )  
+                  or
+                  (
+                    pir_2 is not none and pir_2.state not in ['unavailable', 'unknown'] and 
+                    (pir_2.state == 'on' or (now() - pir_2.last_changed).total_seconds() < 10)
+                  )  
+                  
+                }}
+                
+            - condition: or
+              conditions:                  
+                - condition: trigger
+                  id: strict_pir_on                   
+                - condition: trigger
+                  id: strict_motion_on  
+                  
+          sequence:
+            - if:
+                # Verify that the device is physically on the network (ignoring the "unknown" standby state)
+                - condition: not
+                  conditions:
+                    - condition: state
+                      entity_id: button.street_behind_shed_lighting_control_ha # ESPHome id: control_ha
+                      state: unavailable
+                      
+              then:
+                - action: button.press
+                  target:
+                    entity_id: button.street_behind_shed_lighting_control_ha # ESPHome id: control_ha
+                  data: {}
+                  
+              else: []               
+                
+        # ==================================================================
+        # BRANCH 2: HOLD (mid-timer check OR new PIR pulse)
+        # ==================================================================
+        - conditions:
+            - condition: state        
+              entity_id: binary_sensor.street_behind_shed_lighting_on_off
+              state: 'on'  
+            - condition: or
+              conditions:
+                - condition: trigger
+                  id: strict_pir_on                
+                - condition: and
+                  conditions:
+                    - condition: trigger
+                      id: strict_pir_hold
+                    - condition: template
+                      value_template: >
+                      
+                        {% set pir = states.binary_sensor.street_behind_shed_lighting_pir_lighting_input %}
+                        
+                        {{ 
+         
+                          (
+                            pir is not none and pir.state not in ['unavailable', 'unknown'] and 
+                            (pir.state == 'on' or (now() - pir.last_changed).total_seconds() < 15)
+                          )
+                          or
+                          (
+                            states('sensor.backyard_house_veranda_person_count') | int(0) > 0 or
+                            states('binary_sensor.backyard_house_veranda_person_occupancy') == 'on'
+                          )
+                           
+                        }}                         
+                 
+          sequence:
+            - if:
+                # Verify that the device is physically on the network (ignoring the "unknown" standby state)
+                - condition: not
+                  conditions:
+                    - condition: state
+                      entity_id: button.street_behind_shed_lighting_control_ha # ESPHome id: control_ha
+                      state: unavailable
+                      
+              then:
+                - action: button.press
+                  target:
+                    entity_id: button.street_behind_shed_lighting_control_ha # ESPHome id: control_ha
+                  data: {}
+                  
+              else: []             
+
+  mode: restart 
+
+
+
+- id: ''
+  alias: Activation of PIR-based lighting for outdoor areas, street firewood storage
+  description: 'Dynamic permission granting for device-side lighting logic'
+
+  triggers:
+    # TRIGGER: Issuance of authorization to turn on  
+    - trigger: state
+      entity_id:
+        - binary_sensor.street_firewood_storage_lighting_pir_lighting_input  # ESPHome id: pir_lighting_input        
+      from: 'off'
+      to: 'on'
+      id: strict_pir_on   
+
+    - trigger: state
+      entity_id:
+        - binary_sensor.street_firewood_storage_lighting_pir_lighting  # ESPHome id: pir_lighting
+      from: 'on'
+      to: 'off'
+      id: strict_pir_hold      
+
+    # TRIGGER: Issuance of authorization to turn on (overlapping, adjacent zones) 
+    - trigger: state
+      entity_id:
+        - binary_sensor.street_entrance_bathhouse_basement_lighting_pir_lighting # ESPHome id: pir_lighting
+        - binary_sensor.street_behind_shed_lighting_pir_lighting # ESPHome id: pir_lighting
+        - binary_sensor.street_laundry_drying_lighting_pir_lighting # ESPHome id: pir_lighting        
+      from: 'off'
+      to: 'on'
+      id: strict_motion_on
+      
+    # CAMERA TRIGGER: People > 0 (Permission Request Enabled)
+    - trigger: numeric_state
+      entity_id:
+        - sensor.backyard_house_veranda_person_active_count
+        - sensor.backyard_house_veranda_person_count        
+      above: 0
+      id: strict_motion_on        
+  
+  conditions: 
+    - condition: state
+      entity_id: binary_sensor.street_firewood_storage_lighting_general_lighting  # ESPHome id: general_lighting
+      state: 'off'             
+                
+  actions:
+    - choose:
+        # ==================================================================
+        # BRANCH 1: ISSUING A SMART PERMISSION TO TURN ON THE LIGHT FOR A DEVICE
+        # ==================================================================
+        - conditions:        
+            - condition: state
+              entity_id: binary_sensor.street_firewood_storage_lighting_pir_lighting_input  # ESPHome id: pir_lighting_input
+              state: 'on' 
+            - condition: state
+              entity_id: binary_sensor.street_firewood_storage_lighting_on_off
+              state: 'off'                   
+            - condition: template
+              value_template: >
+              
+                {% set cam = states.binary_sensor.backyard_house_veranda_person_occupancy %}
+                {% set pir_1 = states.binary_sensor.street_laundry_drying_lighting_pir_lighting %}
+                {% set pir_2 = states.binary_sensor.street_behind_shed_lighting_pir_lighting %}
+                {% set pir_3 = states.binary_sensor.street_entrance_bathhouse_basement_lighting_pir_lighting %}
+                
+                {{
+                
+                  (
+                    states('sensor.backyard_house_veranda_person_count') | int(0) > 0 or
+                    cam is not none and cam.state not in ['unavailable', 'unknown'] and 
+                    (cam.state == 'on' or (now() - cam.last_changed).total_seconds() < 5)
+                  )
+                  or
+                  (
+                    pir_1 is not none and pir_1.state not in ['unavailable', 'unknown'] and 
+                    (pir_1.state == 'on' or (now() - pir_1.last_changed).total_seconds() < 10)
+                  )  
+                  or
+                  (
+                    pir_2 is not none and pir_2.state not in ['unavailable', 'unknown'] and 
+                    (pir_2.state == 'on' or (now() - pir_2.last_changed).total_seconds() < 10)
+                  ) 
+                  or
+                  (
+                    pir_3 is not none and pir_3.state not in ['unavailable', 'unknown'] and 
+                    (pir_3.state == 'on' or (now() - pir_3.last_changed).total_seconds() < 10)
+                  )                    
+                  
+                }}
+                
+            - condition: or
+              conditions:                  
+                - condition: trigger
+                  id: strict_pir_on                   
+                - condition: trigger
+                  id: strict_motion_on  
+                  
+          sequence:
+            - if:
+                # Verify that the device is physically on the network (ignoring the "unknown" standby state)
+                - condition: not
+                  conditions:
+                    - condition: state
+                      entity_id: button.street_firewood_storage_lighting_control_ha # ESPHome id: control_ha 
+                      state: unavailable
+                      
+              then:
+                - action: button.press
+                  target:
+                    entity_id: button.street_firewood_storage_lighting_control_ha # ESPHome id: control_ha 
+                  data: {}
+                  
+              else: []
+   
+        # ==================================================================
+        # BRANCH 2: HOLD (mid-timer check OR new PIR pulse)
+        # ==================================================================
+        - conditions:
+            - condition: state
+              entity_id: binary_sensor.street_firewood_storage_lighting_on_off
+              state: 'on'
+            - condition: or
+              conditions:
+                # Вариант А: пришел новый фронт от PIR 
+                - condition: trigger
+                  id: strict_pir_on
+                # Вариант Б: сработал опрос середины таймера, и PIR активен (или был активен < 15 сек назад)
+                - condition: and
+                  conditions:
+                    - condition: trigger
+                      id: strict_pir_hold
+                    - condition: template
+                      value_template: >
+                      
+                        {% set pir = states.binary_sensor.street_firewood_storage_lighting_pir_lighting_input %}
+                        
+                        {{
+                            
+                            pir is not none and pir.state not in ['unavailable', 'unknown'] and 
+                            (pir.state == 'on' or (now() - pir.last_changed).total_seconds() < 15)
+                            
+                        }}
+                        
+          sequence:
+            - if:
+                - condition: not
+                  conditions:
+                    - condition: state
+                      entity_id: button.street_firewood_storage_lighting_control_ha
+                      state: unavailable
+                      
+              then:
+                - action: button.press
+                  target:
+                    entity_id: button.street_firewood_storage_lighting_control_ha
+                  data: {}
+              else: []
+              
+  mode: restart 
+
+
+
+- id: ''
+  alias: Activation of PIR-based lighting for outdoor areas, street house left
+  description: 'Dynamic permission granting for device-side lighting logic'
+
+  triggers:
+    # ТРИГГЕР: Сигнал проверки Выдачи разрешений Вкл
+    - trigger: state
+      entity_id:
+        - binary_sensor.street_house_left_lighting_pir_lighting_input  # ESPHome id: pir_lighting_input
+      from: 'off'
+      to: 'on'
+      id: strict_pir_on  
+      
+    - trigger: state
+      entity_id:
+        - binary_sensor.street_house_left_lighting_pir_lighting # ESPHome id: pir_lighting        
+      from: 'on'
+      to: 'off'
+      id: strict_pir_hold         
+
+    # TRIGGER: Issuance of authorization to turn on (overlapping, adjacent zones)
+    - trigger: state
+      entity_id:
+        - binary_sensor.street_wicket_post_lighting_pir_lighting # ESPHome id: pir_lighting
+        - binary_sensor.street_house_front_lighting_pir_lighting # ESPHome id: pir_lighting
+        - binary_sensor.street_entrance_house_veranda_lighting_pir_lighting # ESPHome id: pir_lighting
+      from: 'off'
+      to: 'on'
+      id: strict_motion_on
+      
+    # CAMERA TRIGGER: People > 0 (Permission Request Enabled)
+    - trigger: numeric_state
+      entity_id:
+        - sensor.front_house_left_person_active_count
+        - sensor.front_house_left_person_count
+      above: 0
+      id: strict_motion_on       
+  
+  conditions: 
+    - condition: state
+      entity_id: binary_sensor.street_house_left_lighting_general_lighting  # ESPHome id: general_lighting
+      state: 'off' 
+                
+  actions:
+    - choose:
+        # ==================================================================
+        # BRANCH 1: ISSUING A SMART PERMISSION TO TURN ON THE LIGHT FOR A DEVICE
+        # ==================================================================
+        - conditions: 
+            - condition: state
+              entity_id: binary_sensor.street_house_left_lighting_pir_lighting_input  # ESPHome id: pir_lighting_input
+              state: 'on' 
+            - condition: state
+              entity_id: binary_sensor.street_house_left_lighting_on_off
+              state: 'off'                   
+            - condition: template
+              value_template: >
+              
+                {% set cam = states.binary_sensor.front_house_left_person_occupancy %}
+                {% set pir_1 = states.binary_sensor.street_entrance_house_veranda_lighting_pir_lighting %}
+                {% set pir_2 = states.binary_sensor.street_house_front_lighting_pir_lighting %}
+                {% set pir_3 = states.binary_sensor.street_wicket_post_lighting_pir_lighting %}
+                
+                {{
+                
+                  (
+                    states('sensor.front_house_left_person_count') | int(0) > 0 or
+                    cam is not none and cam.state not in ['unavailable', 'unknown'] and 
+                    (cam.state == 'on' or (now() - cam.last_changed).total_seconds() < 5)
+                  )
+                  or
+                  (
+                    pir_1 is not none and pir_1.state not in ['unavailable', 'unknown'] and 
+                    (pir_1.state == 'on' or (now() - pir_1.last_changed).total_seconds() < 10)
+                  )  
+                  or
+                  (
+                    pir_2 is not none and pir_2.state not in ['unavailable', 'unknown'] and 
+                    (pir_2.state == 'on' or (now() - pir_2.last_changed).total_seconds() < 10)
+                  ) 
+                  or
+                  (
+                    pir_3 is not none and pir_3.state not in ['unavailable', 'unknown'] and 
+                    (pir_3.state == 'on' or (now() - pir_3.last_changed).total_seconds() < 10)
+                  )                    
+                  
+                }}    
+                
+            - condition: or
+              conditions:                  
+                - condition: trigger
+                  id: strict_pir_on                   
+                - condition: trigger
+                  id: strict_motion_on                           
+          sequence:
+            - if:
+                # Verify that the device is physically on the network (ignoring the "unknown" standby state)
+                - condition: not
+                  conditions:
+                    - condition: state
+                      entity_id: button.street_house_left_lighting_control_ha # ESPHome id: control_ha 
+                      state: unavailable
+                      
+              then:
+                - action: button.press
+                  target:
+                    entity_id: button.street_house_left_lighting_control_ha # ESPHome id: control_ha  
+                  data: {}
+                  
+              else: []                
+                
+        # ==================================================================
+        # BRANCH 2: HOLD (mid-timer check OR new PIR pulse)
+        # ==================================================================
+        - conditions:
+            - condition: state
+              entity_id: binary_sensor.street_house_left_lighting_on_off
+              state: 'on'
+            - condition: or
+              conditions:
+                - condition: trigger
+                  id: strict_pir_on                
+                - condition: and
+                  conditions:
+                    - condition: trigger
+                      id: strict_pir_hold
+                    - condition: template
+                      value_template: >
+                      
+                        {% set pir = states.binary_sensor.street_house_left_lighting_pir_lighting_input %}
+                        
+                        {{
+                            
+                          (
+                            pir is not none and pir.state not in ['unavailable', 'unknown'] and 
+                            (pir.state == 'on' or (now() - pir.last_changed).total_seconds() < 15)
+                          )
+                          or
+                          (
+                            states('sensor.front_house_left_person_count') | int(0) > 0 or
+                            states('binary_sensor.front_house_left_person_occupancy') == 'on'
+                          )
+                          
+                        }}                   
+                        
+          sequence:
+            - if:
+                # Verify that the device is physically on the network (ignoring the "unknown" standby state)
+                - condition: not
+                  conditions:
+                    - condition: state
+                      entity_id: button.street_house_left_lighting_control_ha # ESPHome id: control_ha 
+                      state: unavailable
+                      
+              then:
+                - action: button.press
+                  target:
+                    entity_id: button.street_house_left_lighting_control_ha # ESPHome id: control_ha  
+                  data: {}
+                  
+              else: []    
+
+  mode: restart
