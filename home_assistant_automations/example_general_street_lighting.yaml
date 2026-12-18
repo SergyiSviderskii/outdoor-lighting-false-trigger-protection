@@ -153,7 +153,7 @@
           # Send the initial nudge if the state does not match, or if the automation was triggered by a reconnection or an astronomy-related event
           - if:
               - condition: template
-                value_template: "{{ need_action or trigger.id in ['activation_sun', 'street_recovery'] }}"
+                value_template: "{{ need_action or (trigger is defined and trigger.id == 'activation_sun') }}"
                 
             then:
               - action: "{{ repeat.item.action }}"

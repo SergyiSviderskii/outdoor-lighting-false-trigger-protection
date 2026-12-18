@@ -26,8 +26,8 @@
         - light.house_veranda_lighting_on_off
         - light.house_cherdak_lighting_on_off
         - light.bathhouse_parnaia_lighting_on_off
-        - light.bathhouse_predbannik_lighting_on_off 
-        - light.bathhouse_podval_lighting_on_off
+        - light.bathhouse_anteroom_lighting_on_off 
+        - light.bathhouse_basement_lighting_on_off
         - light.bathhouse_cherdak_lighting_on_off
  
       from:
@@ -115,8 +115,8 @@
                   - house_veranda
                   - house_cherdak
                   - bathhouse_parnaia
-                  - bathhouse_predbannik
-                  - bathhouse_podval
+                  - bathhouse_anteroom
+                  - bathhouse_basement
                   - bathhouse_cherdak
                 sequence:
                   - if:
@@ -149,7 +149,7 @@
                   value_template: >-
                     {% set dev_id = device_id(trigger.entity_id) %}
                     {% if dev_id is defined and dev_id is not none %}
-                      {% set entities = device_entities(dev_id) | select('search', 'binary_sensor.*trigger_obshchego_osveshcheniia') | list %}
+                      {% set entities = device_entities(dev_id) | select('search', 'binary_sensor.*general_lighting_test_trigger') | list %}
                       {% if entities | count > 0 %}
                         {{ is_state(entities[0], 'on') }}
                       {% else %}
@@ -165,7 +165,7 @@
                 # The device sprang to life in the middle of the night — we’re simply triggering the general outdoor automation system
                 - action: automation.trigger
                   target:
-                    entity_id: automation.obshchee_lighting_street
+                    entity_id: automation.general_street_lighting
                   data:
                     skip_condition: true
                     
@@ -210,8 +210,8 @@
                   - light.house_veranda_lighting_on_off
                   - light.house_cherdak_lighting_on_off
                   - light.bathhouse_parnaia_lighting_on_off
-                  - light.bathhouse_predbannik_lighting_on_off 
-                  - light.bathhouse_podval_lighting_on_off
+                  - light.bathhouse_anteroom_lighting_on_off 
+                  - light.bathhouse_basement_lighting_on_off
                   - light.bathhouse_cherdak_lighting_on_off
                 sequence:
                   # IF diamond: Ignore the dead ones; strike only those that are mistakenly lit up in 'on' mode.

@@ -1,5 +1,5 @@
 - id: ''
-  alias: Activation of PIR-based lighting for outdoor areas, home entrances, and verandas
+  alias: Activation of PIR-based lighting for outdoor areas, home entrances, and veranda
   description: 'Dynamic permission granting for device-side lighting logic'
 
   triggers:
@@ -1052,10 +1052,10 @@
               state: 'on'
             - condition: or
               conditions:
-                # Вариант А: пришел новый фронт от PIR 
+                # Option A: a new front has arrived from PIR
                 - condition: trigger
                   id: strict_pir_on
-                # Вариант Б: сработал опрос середины таймера, и PIR активен (или был активен < 15 сек назад)
+                # Option B: the mid-timer poll has triggered, and the PIR is active (or was active < 15 seconds ago)
                 - condition: and
                   conditions:
                     - condition: trigger
@@ -1096,7 +1096,7 @@
   description: 'Dynamic permission granting for device-side lighting logic'
 
   triggers:
-    # ТРИГГЕР: Сигнал проверки Выдачи разрешений Вкл
+    # TRIGGER: Permission Grant Check Signal On
     - trigger: state
       entity_id:
         - binary_sensor.street_house_left_lighting_pir_lighting_input  # ESPHome id: pir_lighting_input
