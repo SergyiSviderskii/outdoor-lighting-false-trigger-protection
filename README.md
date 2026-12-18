@@ -1,10 +1,6 @@
 # Outdoor Smart Lighting with False-Trigger Protection
 
 This is a core outdoor lighting node built around a **Sonoff Dual R3**, 220V PIR motion sensors, an intermediate relay, and **ESPHome** firmware.
-
-> **🚧 Project Roadmap (Stage 1 of 3)**
-> This release covers the standalone hardware node and its firmware (**Stage 1**). In upcoming updates, I will publish the **Home Assistant** automations that tie all outdoor nodes together into a unified system to filter out false triggers.
-
 ---
 
 ## 📂 What's Inside `swith_sonoff_dual_r3_esphome/`
@@ -13,8 +9,7 @@ Everything required to build and configure the hardware node is located in the `
 * **Wiring Diagram:** A complete schematic combining the Sonoff Dual R3, intermediate relay, manual switch, and PIR sensors into a single unit.
 * ✏️ **[Open Editable Schematic in diagrams.net (.drawio)](https://viewer.diagrams.net/?tags=%7B%7D&highlight=0000ff&edit=_blank&layers=1&nav=1#Uhttps%3A%2F%2Fraw.githubusercontent.com%2FSergyiSviderskii%2Foutdoor-lighting-false-trigger-protection%2Fmain%2Fswith_sonoff_dual_r3_esphome%2Fswith_sonoff_dual_r3_esphome_pir.drawio)**
 * **Modular ESPHome Firmware:** YAML configuration files assembled via `packages`.
-* **Hardware Photos:** Reference photos of the components used to assemble the node: 'swith_sonoff_dual_r3_esphome
-/фото/'.
+* **Hardware Photos:** Reference photos of the components used to assemble the node: `swith_sonoff_dual_r3_esphome/photo/`.
 
 ---
 
@@ -37,7 +32,7 @@ Everything required to build and configure the hardware node is located in the `
    * Multiple nodes can be linked together into synchronized lighting groups using either a **physical control wire** or a **"virtual cable"** (via Home Assistant automations).
    * In group mode, the lighting duration is governed by a dedicated astronomical timer that automatically calculates the remaining time from the moment of activation until the target morning sun elevation angle. Furthermore, if these virtual sun triggers are left active in Home Assistant, the lighting operates completely autonomously—turning on at dusk and turning off at dawn strictly based on the calculated sun angles.
       
-*It is also worth noting that the PIR settings were configured as follows: the timer was set to a medium value, sensitivity was set to maximum, and the device was configured to operate in sunlight—that is, during the daytime.
+*It is also worth noting that the PIR settings were configured as follows: the timer was set to a medium value, sensitivity was set to maximum, and the device was configured to operate in sunlight—that is, during the daytime.*
 
 *To fully reveal how all these features work together as a cohesive system, the project will be rolled out incrementally—upcoming stages will introduce the Home Assistant automations that orchestrate cross-zone filtering, group synchronization, and fault recovery.*
 
