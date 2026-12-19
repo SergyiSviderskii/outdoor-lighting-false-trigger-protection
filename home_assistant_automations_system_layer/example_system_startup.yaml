@@ -1,0 +1,59 @@
+# ==============================================================================
+# SEQUENTIAL SYSTEM STARTUP ORCHESTRATOR (ON HOME ASSISTANT BOOT)
+# ==============================================================================
+# Prevents Wi-Fi, Zigbee, and ESPHome command storms after a server reboot by
+# staggering subsystem initialization across fixed time intervals.
+#
+# Note: Heating, Water, and Smart Plug automations are included here to show
+# the complete boot-time prioritization chain. If you are only deploying the
+# lighting system, you can keep just the final step (or shorten the delay).
+
+- id: ''
+  alias: "System: Sequential Subsystem Startup after HA Boot"
+  description: "Staggered, time-spaced initialization of core subsystems after Home Assistant starts"
+  
+  triggers:
+    - trigger: homeassistant
+      event: start
+      
+  condition: []
+  
+  action:
+    - action: script.notify_message
+      data:
+        title: "🏠 Home Assistant Server"
+        message: "🚀 System startup sequence initiated"
+        
+    # 1. Wait 1.5 minutes, then initialize HEATING
+    - delay: "00:01:30"
+    - action: automation.trigger
+      target:
+        entity_id: automation.heating_control_home_thermostats
+      data:
+        skip_condition: true     
+        
+    # 2. Wait another 1.5 minutes (3 min total), then initialize WATER VALVES
+    - delay: "00:01:30"
+    - action: automation.trigger
+      target:
+        entity_id: automation.switching_on_off_returning_the_activation_state_of_water_presence_detection
+      data:
+        skip_condition: true 
+        
+    # 3. Wait 2 minutes (5 min total), then initialize SMART PLUGS / POWER MONITORS
+    - delay: "00:02:00"
+    - action: automation.trigger
+      target:
+        entity_id: automation.switching_on_off_returning_the_activation_state_of_power_outlets_monitors_presence_detection
+      data:
+        skip_condition: true     
+
+    # 4. Wait 2 minutes (7 min total), then initialize LIGHTING & PERIMETER SECURITY
+    - delay: "00:02:00"
+    - action: automation.trigger
+      target:
+        entity_id: automation.switching_on_off_returning_the_activation_state_of_lighting_presence_detection
+      data:
+        skip_condition: true  
+
+  mode: single  

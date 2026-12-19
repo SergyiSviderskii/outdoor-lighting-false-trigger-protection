@@ -1,0 +1,372 @@
+# ==============================================================================
+# 1. MULTI-TIERED GEOFENCE PRESENCE TRACKING ("MATRYOSHKA" CASCADE)
+# ==============================================================================
+# Hierarchical presence management using concentric zones:
+#   Inner Circle (Home) -> Electricity/Lighting -> Water -> Outer Circle (Heating) -> Global Away
+#
+# Note: Water, Heating, and City zone entities are included in this example to
+# illustrate the full multi-layered failsafe hierarchy. For lighting-only setups,
+# you only need the `electricity` / lighting presence helper.
+- id: ''
+  alias: User Presence & Cascading Zone Control
+  description: >-
+    Multi-tiered person tracking automation with bidirectional cascade failsafes
+    for lighting, water, and heating control systems.
+
+  triggers:
+    # ==================================================================
+    # ========== ENTER (ENTRY INTO ZONES WITH AN INTELLIGENT FILTER) =======
+    # ==================================================================
+    - trigger: zone.entered
+      target:
+        entity_id:
+          - person.user_1
+          - person.user_2
+      options:
+        zone: zone.activation_city
+        for:
+          hours: 0
+          minutes: 2
+          seconds: 0
+        behavior: first          
+      id: activation_city_first
+
+    - trigger: zone.entered
+      target:
+        entity_id:
+          - person.user_1
+          - person.user_2
+      options:
+        zone: zone.activation_heating
+        for:
+          hours: 0
+          minutes: 5
+          seconds: 0
+        behavior: first
+      id: activation_heating_first
+
+    - trigger: zone.entered
+      target:
+        entity_id:
+          - person.user_1
+          - person.user_2
+      options:
+        zone: zone.activation_water
+        for:
+          hours: 0
+          minutes: 3
+          seconds: 0
+        behavior: first
+      id: activation_water_first
+
+    - trigger: zone.entered
+      target:
+        entity_id:
+          - person.user_1
+          - person.user_2
+      options:
+        zone: zone.activation_electricity 
+        for:
+          hours: 0
+          minutes: 2
+          seconds: 0
+        behavior: first
+      id: activation_electricity_first
+
+    - trigger: zone.entered
+      target:
+        entity_id:
+          - person.user_1
+          - person.user_2
+      options:
+        zone: zone.home
+        for:
+          hours: 0
+          minutes: 1
+          seconds: 0
+        behavior: first
+      id: zone_home_first
+
+    # ==================================================================
+    # ========== THRESHOLD 5: GLOBAL MACRO-SPHERE (OUT OF ZONE) ==============
+    # ==================================================================
+    - trigger: zone.entered
+      target:
+        entity_id:
+          - person.user_1
+          - person.user_2
+      options:
+        zone: zone.beyond_zones
+        for:
+          hours: 0
+          minutes: 0
+          seconds: 15 # 🔥 Delay right inside the flip-flop: eliminating contact bounce
+      id: beyond_zones
+
+    # ==================================================================
+    # ========== LEAVE (EXITING ZONES WITH AN INTELLIGENT FILTER) =======
+    # ==================================================================
+    - trigger: zone.left
+      target:
+        entity_id:
+          - person.user_1
+          - person.user_2
+      options:
+        zone: zone.activation_city
+        for:
+          hours: 0
+          minutes: 2
+          seconds: 0
+        behavior: each
+      id: activation_city_each
+
+    - trigger: zone.left
+      target:
+        entity_id:
+          - person.user_1
+          - person.user_2
+      options:
+        zone: zone.activation_heating
+        for:
+          hours: 0
+          minutes: 5
+          seconds: 0
+        behavior: each
+      id: activation_heating_each
+
+    - trigger: zone.left
+      target:
+        entity_id:
+          - person.user_1
+          - person.user_2
+      options:
+        zone: zone.activation_water
+        for:
+          hours: 0
+          minutes: 3
+          seconds: 0
+        behavior: each
+      id: activation_water_each
+
+    - trigger: zone.left
+      target:
+        entity_id:
+          - person.user_1
+          - person.user_2
+      options:
+        zone: zone.activation_electricity
+        for:
+          hours: 0
+          minutes: 2
+          seconds: 0
+        behavior: each
+      id: activation_electricity_each
+
+  conditions: []
+
+  actions:
+    - choose:
+
+        # ==================================================================
+        # MILESTONE 1: THE CENTER OF THE MATRYOSHKA — HOME
+        # ==================================================================
+        - conditions:
+            - condition: trigger
+              id: zone_home_first
+          sequence:
+            # NESTED ACTIVATION: forcibly cock all three stages
+            - action: input_boolean.turn_on
+              target:
+                entity_id:
+                  - input_boolean.auxiliary_automation_components_have_entered_or_exited_the_electrical_control_zone
+                  - input_boolean.auxiliary_automation_components_have_entered_or_exited_the_water_control_zone
+                  - input_boolean.auxiliary_automation_components_have_entered_or_exited_the_heating_control_zone
+
+        # ==================================================================
+        # FRONTIER 2: THE CIRCLE OF ELECTRICITY
+        # ==================================================================
+        - conditions:
+            - condition: trigger
+              id: activation_electricity_first
+          sequence:
+            # NESTED ACTIVATION: turning on the lights and safeguarding external systems (water supply and heating)
+            - action: input_boolean.turn_on
+              target:
+                entity_id:
+                  - input_boolean.auxiliary_automation_components_have_entered_or_exited_the_electrical_control_zone
+                  - input_boolean.auxiliary_automation_components_have_entered_or_exited_the_water_control_zone
+                  - input_boolean.auxiliary_automation_components_have_entered_or_exited_the_heating_control_zone
+
+        - conditions:
+            - condition: trigger
+              id: activation_electricity_each
+          sequence:
+            # CARE PROTOCOL: turn off only the electricity, provided the house and the specific area are unoccupied
+            - if:
+                - condition: numeric_state
+                  entity_id: zone.activation_electricity
+                  below: 1
+                - condition: numeric_state
+                  entity_id: zone.home
+                  below: 1
+              then:
+                - action: input_boolean.turn_off
+                  target:
+                    entity_id: input_boolean.auxiliary_automation_components_have_entered_or_exited_the_electrical_control_zone
+
+        # ==================================================================
+        # FRONTIER 3: CIRCLE OF WATER
+        # ==================================================================
+        - conditions:
+            - condition: trigger
+              id: activation_water_first
+          sequence:
+            # MATRYOSHKA SWITCH-ON: Turn on the water and secure the external heating
+            - action: input_boolean.turn_on
+              target:
+                entity_id:
+                  - input_boolean.auxiliary_automation_components_have_entered_or_exited_the_water_control_zone
+                  - input_boolean.auxiliary_automation_components_have_entered_or_exited_the_heating_control_zone
+
+        - conditions:
+            - condition: trigger
+              id: activation_water_each
+          sequence:
+            # THE "NESTING DOLL" APPROACH TO CARE: turn off the water and—as an extra precaution—cut the power too
+            - if:
+                - condition: numeric_state
+                  entity_id: zone.activation_water
+                  below: 1
+                - condition: numeric_state
+                  entity_id: zone.activation_electricity
+                  below: 1
+                - condition: numeric_state
+                  entity_id: zone.home
+                  below: 1
+              then:
+                - action: input_boolean.turn_off
+                  target:
+                    entity_id:
+                      - input_boolean.auxiliary_automation_components_have_entered_or_exited_the_water_control_zone
+                      - input_boolean.auxiliary_automation_components_have_entered_or_exited_the_electrical_control_zone
+
+        # ==================================================================
+        # BOUNDARY 4: OUTER PERIMETER — HEATING
+        # ==================================================================
+        - conditions:
+            - condition: trigger
+              id: activation_heating_first
+          sequence:
+            # The farthest boundary at the entrance: turning on the heating
+            - action: input_boolean.turn_on
+              target:
+                entity_id: input_boolean.auxiliary_automation_components_have_entered_or_exited_the_heating_control_zone
+
+        - conditions:
+            - condition: trigger
+              id: activation_heating_each
+          sequence:
+            # THE ULTIMATE DEPARTURE PROTOCOL: turn off the heating, and make absolutely sure the water and lights are switched off too!
+            - if:
+                - condition: numeric_state
+                  entity_id: zone.activation_heating
+                  below: 1
+                - condition: numeric_state
+                  entity_id: zone.activation_water
+                  below: 1
+                - condition: numeric_state
+                  entity_id: zone.activation_electricity
+                  below: 1
+                - condition: numeric_state
+                  entity_id: zone.home
+                  below: 1
+              then:
+                - action: input_boolean.turn_off
+                  target:
+                    entity_id:
+                      - input_boolean.auxiliary_automation_components_have_entered_or_exited_the_heating_control_zone
+                      - input_boolean.auxiliary_automation_components_have_entered_or_exited_the_water_control_zone
+                      - input_boolean.auxiliary_automation_components_have_entered_or_exited_the_electrical_control_zone
+
+        # ==================================================================
+        # A FRONTIER FROM ABOVE: AN INDEPENDENT URBAN ZONE (CITY)
+        # ==================================================================
+        - conditions:
+            - condition: trigger
+              id: activation_city_first
+          sequence:
+            - action: input_boolean.turn_on
+              target:
+                entity_id: input_boolean.auxiliary_automation_components_have_entered_or_exited_the_city_control_zone
+
+        - conditions:
+            - condition: trigger
+              id: activation_city_each
+          sequence:
+            # Leaving the city branch: flip the switch if city is empty
+            - if:
+                - condition: numeric_state
+                  entity_id: zone.activation_city
+                  below: 1
+              then:
+                - action: input_boolean.turn_off
+                  target:
+                    entity_id: input_boolean.auxiliary_automation_components_have_entered_or_exited_the_city_control_zone
+
+        # ==================================================================
+        # FRONTIER 5: THE OUTERMOST RING — GLOBAL MACRO-SPHERE (DYNAMICS)
+        # ==================================================================
+        - conditions:
+            - condition: trigger
+              id: beyond_zones
+          sequence:
+              # SPAM PROTECTION: Check if at least one of the four toggles is enabled.
+              # AND (new) ENSURE that no real people are present in any of the zones. 
+              # Without this check, the perimeter system would shut down the house while a second person was still at home,
+              # even though the first person’s tracker was set to 'not_home'.                              
+            - if:
+                - condition: or
+                  conditions:
+                    - condition: state
+                      entity_id: input_boolean.auxiliary_automation_components_have_entered_or_exited_the_heating_control_zone
+                      state: 'on'
+                    - condition: state
+                      entity_id: input_boolean.auxiliary_automation_components_have_entered_or_exited_the_water_control_zone
+                      state: 'on'
+                    - condition: state
+                      entity_id: input_boolean.auxiliary_automation_components_have_entered_or_exited_the_electrical_control_zone
+                      state: 'on'
+                    - condition: state
+                      entity_id: input_boolean.auxiliary_automation_components_have_entered_or_exited_the_city_control_zone
+                      state: 'on'
+                # Turn off ONLY if there are no actual people in any of the zones.           
+                - condition: numeric_state                                     
+                  entity_id: zone.activation_heating                    
+                  below: 1                                                      
+                - condition: numeric_state                                      
+                  entity_id: zone.activation_water                          
+                  below: 1                                                      
+                - condition: numeric_state                                      
+                  entity_id: zone.activation_electricity                
+                  below: 1                                                      
+                - condition: numeric_state                                      
+                  entity_id: zone.home                                          
+                  below: 1                                                     
+                - condition: numeric_state                                     
+                  entity_id: zone.activation_city                     
+                  below: 1                                                     
+              # If at least one toggle was lit and there is no one anywhere —
+              # forcibly turn off the entire structure at once
+              then:
+                - action: input_boolean.turn_off
+                  target:
+                    entity_id:
+                      - input_boolean.auxiliary_automation_components_have_entered_or_exited_the_heating_control_zone
+                      - input_boolean.auxiliary_automation_components_have_entered_or_exited_the_water_control_zone
+                      - input_boolean.auxiliary_automation_components_have_entered_or_exited_the_electrical_control_zone
+                      - input_boolean.auxiliary_automation_components_have_entered_or_exited_the_city_control_zone
+        
+              else: []
+
+  mode: queued
+  max: 10
