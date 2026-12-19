@@ -106,13 +106,16 @@ All automation examples in this folder are mapped directly to the property layou
 1. **Concentric "Matryoshka" Geofence Cascade:** [`example_geofence_presence.yaml`](./home_assistant_automations_system_layer/example_geofence_presence.yaml)
    * Uses nested geographic zones (`Home` → `Electricity/Lighting` → `Water` → `Heating` → `Out of Zone`) with built-in anti-bounce time filters.
    * Entering an inner zone automatically arms all outer layers as a failsafe; leaving an outer zone sweeps and disables inner layers once all users have exited.
-   * *Architectural Scope Note:* While this repository focuses on outdoor lighting, the heating, water, and secondary city-zone entities are intentionally preserved in this example to illustrate the complete multi-layered cascade structure. They serve purely as an architectural reference—you do not need to deploy those subsystems to use the lighting setup.I would also like to note that the "beyond_zones" area was implemented intentionally, since Home Assistant reports an entity as "not home" when it is outside of a defined zone.This zone encompasses all other zones, and the zone itself represents the entire globe.
+   * *Architectural Scope Note:* While this repository focuses on outdoor lighting, the heating, water, and secondary city-zone entities are intentionally preserved in this example to illustrate the complete multi-layered cascade structure. They serve purely as an architectural reference—you do not need to deploy those subsystems to use the lighting setup.
+  * *Global Zone (`beyond_zones`):* Implemented intentionally because Home Assistant reports an entity as `not_home` whenever it leaves all defined zones. This outer boundary encompasses all other zones and represents the rest of the globe.
+
 
 2. **Sequential Boot Orchestrator:** [`example_system_startup.yaml`](./home_assistant_automations_system_layer/example_system_startup.yaml)
    * Prevents Wi-Fi, Zigbee, and ESPHome command storms after a Home Assistant restart by triggering core subsystems sequentially with 1.5–2 minute delays (`01:30` Heating → `03:00` Water → `05:00` Smart Plugs → `07:00` Lighting).
    * *Scope Note:* Non-lighting subsystems are kept in this example strictly to demonstrate the full boot-time prioritization chain
+     
+ 3. **Cross-System Integration:** See how these presence and startup automations interact with the heating control logic in the [Smart-Heater-ASUTP Repository](https://github.com/SergyiSviderskii/Smart-Heater-ASUTP/tree/main/example_automationss_ha).
 
-3.  It is also possible to see how these two automations interact with the heating automation: https://github.com/SergyiSviderskii/Smart-Heater-ASUTP/tree/main/example_automationss_ha
 ---
 
 ## 📄 License
