@@ -2,7 +2,7 @@
 # 1. MULTI-TIERED GEOFENCE PRESENCE TRACKING ("MATRYOSHKA" CASCADE)
 # ==============================================================================
 # Hierarchical presence management using concentric zones:
-#   Inner Circle (Home) -> Electricity/Lighting -> Water -> Outer Circle (Heating) -> Global Away
+#   Inner Circle (Home) -> Electricity/Lighting -> Water -> Outer Circle (Heating) -> Beyond Zones
 #
 # Note: Water, Heating, and City zone entities are included in this example to
 # illustrate the full multi-layered failsafe hierarchy. For lighting-only setups,
