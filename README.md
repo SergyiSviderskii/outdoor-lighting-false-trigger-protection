@@ -97,8 +97,30 @@ All automation examples in this folder are mapped directly to the property layou
 (example ESPHome: https://github.com/SergyiSviderskii/smart-lighting-freeze-protection/tree/main/lighting_ESPHome)
 (example Zigbee: https://github.com/SergyiSviderskii/smart-lighting-freeze-protection/tree/main/lighting_Zigbee). Indoor entity IDs retain their original transliterated names and serve as practical examples of multi-device sequential recovery with 1-second anti-flood delays.*
 
+markdown
+* **Sequential Boot Orchestrator:** [`example_system_startup.yaml`](./home_assistant_automations/example_system_startup.yaml)
+  * Prevents radio and API congestion after a Home Assistant restart by triggering core subsystems sequentially with 1.5–2 minute delays (`01:30` Heating → `03:00` Water → `05:00` Smart Plugs → `07:00` Lighting).
+  * *Scope Note:* Non-lighting subsystems are preserved in this example purely to demonstrate the full boot prioritization sequence.
+Используйте код с осторожностью.
+Нужно ли также выдать верхнюю часть файла геозон (example_geofence_presence.yaml) отдельным чистым блоком, чтобы точно не осталось никаких следов старых имён или сбитых отступов?
+Попробовать без персонализации
 
+## 🌐 Stage 3: Cascading Geofence Presence & Staggered Boot
 
+**✅ Project Roadmap (Stage 3 of 3 — Complete)** This final architectural layer demonstrates how the master presence toggle is automatically driven by multi-tiered geofencing and safely initialized after a server reboot.
+
+### 📂 What's Inside `home_assistant_automations_system_layer/`
+
+1. **Concentric "Matryoshka" Geofence Cascade:** [`example_geofence_presence.yaml`](./home_assistant_automations_system_layer/example_geofence_presence.yaml)
+   * Uses nested geographic zones (`Home` → `Electricity/Lighting` → `Water` → `Heating` → `Out of Zone`) with built-in anti-bounce time filters.
+   * Entering an inner zone automatically arms all outer layers as a failsafe; leaving an outer zone sweeps and disables inner layers once all users have exited.
+   * *Architectural Scope Note:* While this repository focuses on outdoor lighting, the heating, water, and secondary city-zone entities are intentionally preserved in this example to illustrate the complete multi-layered cascade structure. They serve purely as an architectural reference—you do not need to deploy those subsystems to use the lighting setup.I would also like to note that the "beyond_zones" area was implemented intentionally, since Home Assistant reports an entity as "not home" when it is outside of a defined zone.This zone encompasses all other zones, and the zone itself represents the entire globe.
+
+2. **Sequential Boot Orchestrator:** [`example_system_startup.yaml`](./home_assistant_automations_system_layer/example_system_startup.yaml)
+   * Prevents Wi-Fi, Zigbee, and ESPHome command storms after a Home Assistant restart by triggering core subsystems sequentially with 1.5–2 minute delays (`01:30` Heating → `03:00` Water → `05:00` Smart Plugs → `07:00` Lighting).
+   * *Scope Note:* Non-lighting subsystems are kept in this example strictly to demonstrate the full boot-time prioritization chain
+
+3.  It is also possible to see how these two automations interact with the heating automation: https://github.com/SergyiSviderskii/Smart-Heater-ASUTP/tree/main/example_automationss_ha
 ---
 
 ## 📄 License
